@@ -6,7 +6,7 @@
 
 **One button. One voice command. Any room.**
 
-[![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm?include_prereleases)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
+[![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
 ## Why I built CHaRM
 
@@ -29,11 +29,11 @@ The goal is simple: configure the choices once, so the rest of the family can wa
 
 CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
 
-## Current release: v0.2.0a46 (alpha)
+## Stable release v0.2.0
 
-[Download the current prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0a46) through HACS with prereleases enabled. This release adds four room-aware TV sleep timer scenes for 15, 30, 60 and 120 minutes. Existing Alexa scene IDs stay the same.
+[CHaRM v0.2.0](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0) promotes the working v0.2.0a46 build to stable. Your rooms, favorites, Alexa scene IDs and sleep timers use the same code. If HACS shows a commit like `05d2050`, select **v0.2.0** when updating or redownloading CHaRM. You can leave prereleases disabled.
 
-In a44, the now-playing label identifies **Xfinity Stream** and **DIRECTV** explicitly. A provider favorite glows when explicit channel metadata identifies it. If CHaRM has only sent a tune request, a dashed **Last selected (unconfirmed)** indicator distinguishes that request from confirmed playback. A program title alone is not used to guess the channel, and this status handling adds no tuning delay.
+The now-playing label identifies **Xfinity Stream** and **DIRECTV** explicitly. A provider favorite glows when explicit channel metadata identifies it. If CHaRM has only sent a tune request, a dashed **Last selected (unconfirmed)** indicator distinguishes that request from confirmed playback. A program title alone is not used to guess the channel, and this status handling adds no tuning delay.
 
 Compatibility with additional hardware and Home Assistant versions is still being tested. Back up Home Assistant before installing. After updating, restart Home Assistant Core and refresh the CHaRM page.
 
@@ -78,7 +78,7 @@ CHaRM is available as a **custom HACS repository**; it is not yet listed in the 
 
 1. Open HACS in Home Assistant. Use the button above or select the three-dot menu → **Custom repositories**.
 2. Add `https://github.com/srhunt-cyber/ha-charm` with category **Integration**.
-3. Find CHaRM and download the [published alpha release](https://github.com/srhunt-cyber/ha-charm/releases). Enable prerelease versions if needed.
+3. Find CHaRM and download the [latest stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest).
 4. Restart Home Assistant Core.
 5. Go to **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** first, then add each television as a separate room.
 6. Open CHaRM in the sidebar. Use the **settings gear** to configure the DVR server address, favorites, client mapping and display preferences. Alexa is optional.
@@ -223,7 +223,7 @@ Also available: `charm.watch`, `charm.guide`, `charm.channels_home`, `charm.powe
 - [Development roadmap](docs/ROADMAP.md)
 - [Historical hardware diagnostics (not setup instructions)](docs/ALPHA_FIELD_NOTES.md)
 
-## Alpha expectations
+## Compatibility and support
 
 This release has been exercised in a multi-TV home, with Apple TV, Android streaming boxes and at least one integrated Android TV. Automated checks cover integration modules, configuration, safe tuning and the dashboard. It is **not** a certification for all HDMI-CEC/ADB hardware or a substitute for a separate household test.
 

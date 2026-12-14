@@ -1,6 +1,6 @@
-# CHaRM alpha — first-household installation guide
+# CHaRM — first-household installation guide
 
-CHaRM is an **unofficial Home Assistant custom integration** for controlling Channels DVR playback across Apple TV and Android TV / Google TV rooms. It is an **alpha**, so install it alongside your normal TV integrations and test one room before adding the rest.
+CHaRM is an **unofficial Home Assistant custom integration** for controlling Channels DVR playback across Apple TV and Android TV / Google TV rooms. Install it alongside your normal TV integrations and test one room before adding the rest.
 
 **Prerequisites:** Home Assistant Core (tested against the 2026.11 family), a working Channels DVR and Channels app installed on each playback device, and **each TV/streamer/AVR already integrated into Home Assistant**. Back up HA first. Read the [full prerequisites checklist](PREREQUISITES.md), including the separate Android Debug Bridge launcher and the two Alexa integrations needed for voice routing. Alexa is optional; ADB is required for Android / Google TV rooms, not Apple TV.
 
@@ -18,7 +18,7 @@ CHaRM is an **unofficial Home Assistant custom integration** for controlling Cha
 ## 2. Install the integration
 
 1. Reserve stable device IPs and verify existing HA device integrations using the [prerequisite checklist](PREREQUISITES.md).
-2. Install through HACS: add `https://github.com/srhunt-cyber/ha-charm` as a custom **Integration** repository, download the published alpha (enable prereleases if necessary), and restart Home Assistant Core. See the [README](../README.md#install-with-hacs) for the one-click link.
+2. Install through HACS: add `https://github.com/srhunt-cyber/ha-charm` as a custom **Integration** repository, download the latest stable release, and restart Home Assistant Core. See the [README](../README.md#install-with-hacs) for the one-click link.
 3. Alternatively, download the published release and copy the entire `custom_components/charm/` folder to `/config/custom_components/charm/`, then restart Core.
 4. Open **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** first; create it once.
 5. Add each television using **Add television**. Start with one room and verify its controls.
@@ -90,7 +90,7 @@ Open the CHaRM sidebar settings gear and configure the DVR server, refresh the l
 
 CHaRM is deliberately not a DVR setup wizard, device-pairing replacement or native application for non-Android TVs.
 
-## Alpha testing and issue reports
+## Testing and issue reports
 
 Please report: CHaRM version, HA Core version, streaming platform, actual HA integration names (Apple TV, Android TV Remote, Sony Bravia TV, Android Debug Bridge), whether Channels is built-in or runs on an HDMI streamer, and the observed error. Never share authentication tokens, device credentials or full public IP information.
 
