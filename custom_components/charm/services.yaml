@@ -126,3 +126,31 @@ mute:
       name: Room
       selector:
         text:
+
+start_sleep_timer:
+  name: Start sleep timer
+  description: Replace this room's sleep timer and turn it off after the selected duration.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:
+    minutes:
+      required: true
+      name: Minutes
+      selector:
+        number:
+          min: 1
+          max: 1440
+          step: 1
+          mode: box
+cancel_sleep_timer:
+  name: Cancel sleep timer
+  description: Clear this room's sleep timer without turning off the TV.
+  fields:
+    room:
+      required: true
+      name: Room
+      selector:
+        text:

@@ -29,9 +29,11 @@ The goal is simple: configure the choices once, so the rest of the family can wa
 
 CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
 
-## Stable release v0.2.0
+## CHaRM v0.2.1
 
-[CHaRM v0.2.0](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0) promotes the working v0.2.0a46 build to stable. Your rooms, favorites, Alexa scene IDs and sleep timers use the same code. If HACS shows a commit like `05d2050`, select **v0.2.0** when updating or redownloading CHaRM. You can leave prereleases disabled.
+The phone remote now shares each TV's sleep timer with Alexa. After updating
+in HACS, restart Home Assistant and reopen the CHaRM panel.
+
 
 The now-playing label identifies **Xfinity Stream** and **DIRECTV** explicitly. A provider favorite glows when explicit channel metadata identifies it. If CHaRM has only sent a tune request, a dashed **Last selected (unconfirmed)** indicator distinguishes that request from confirmed playback. A program title alone is not used to guess the channel, and this status handling adds no tuning delay.
 
@@ -126,7 +128,20 @@ CHaRM adds one configurable room per television and one sidebar dashboard for th
 
 No copied remote-dashboard YAML is required.
 
-### Alexa TV sleep timers
+### TV sleep timers
+
+Tap the moon next to **ON** and **OFF** in a room. Choose 15, 30, 45, 60,
+90 or 120 minutes, or enter 1–1440 whole minutes and tap **Set**. The moon
+turns amber and the countdown turns red for the last five minutes. Tap the
+moon again to replace or cancel the timer. **Close** leaves it unchanged.
+
+The phone controls work without Alexa. If Alexa starts a timer, it appears
+on the same remote at the next room refresh (normally within three seconds).
+Closing the panel or switching rooms leaves the timer running. Automations
+can call `charm.start_sleep_timer` with `room` and `minutes`, or
+`charm.cancel_sleep_timer` with `room`.
+
+#### Alexa TV sleep timers
 
 With Alexa scene publishing enabled, CHaRM automatically adds four household
 scenes named **CHaRM TV Sleep Timer 15 Minutes**, **30 Minutes**, **60 Minutes**

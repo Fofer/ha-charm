@@ -72,12 +72,14 @@ class CharmHousePanel extends HTMLElement {
     window.addEventListener("pageshow", this._resume);
     this._render();
     this._loadRooms();
+    this._clock = setInterval(() => this._tickSleep(), 250);
     this._timer = setInterval(() => this._loadRooms(), 3000);
   }
 
   disconnectedCallback() {
     document.removeEventListener("visibilitychange", this._resume);
     window.removeEventListener("pageshow", this._resume);
+    clearInterval(this._clock);
     clearInterval(this._timer);
     this._timer = null;
     this._clearKeypadTimer();
@@ -139,6 +141,12 @@ class CharmHousePanel extends HTMLElement {
     try {
       const result = await this._hass.callWS({ type: "charm/rooms" });
       this._rooms = result.rooms || [];
+      // Use HA's remaining interval so phone and server clocks need not agree.
+      const now = Date.now();
+      for (const room of this._rooms) {
+        room.sleepUntil = now + (room.sleep_remaining || 0) * 1000;
+      }
+      this._tickSleep();
       this._household = result.household || {
         interface_mode: "auto", configured: false
       };
@@ -425,6 +433,66 @@ class CharmHousePanel extends HTMLElement {
     }
   }
 
+  _tickSleep() {
+    const moon = this.shadowRoot.querySelector("[data-sleep-room]");
+    if (!moon) return;
+    const room = this._rooms.find(r => r.id === moon.dataset.sleepRoom);
+    const seconds = Math.max(0, Math.ceil(((room?.sleepUntil || 0) - Date.now()) / 1000));
+    const time = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    moon.classList.toggle("armed", seconds > 0);
+    const title = seconds ? "Sleep timer · " + time : "Sleep timer";
+    if (moon.title !== title) moon.title = title;
+    for (const clock of this.shadowRoot.querySelectorAll("[data-sleep-clock]")) {
+      clock.hidden = !seconds;
+      clock.classList.toggle("soon", seconds <= 300);
+      const label = seconds ? "☾ " + time : "";
+      if (clock.textContent !== label) clock.textContent = label;
+    }
+    const cancel = this.shadowRoot.querySelector("[data-stop-sleep]");
+    if (cancel) cancel.hidden = !seconds;
+  }
+
+  _openSleep() {
+    const room = this._room();
+    if (!room) return;
+    const dialog = document.createElement("dialog");
+    dialog.className = "sleep-picker";
+    dialog.setAttribute("aria-labelledby", "sleep-title");
+    dialog.innerHTML = `
+      <h3 id="sleep-title">Sleep timer · ${this._escape(room.name)}</h3>
+      <div data-sleep-clock hidden></div>
+      <div class="sleep-options">
+        ${[15,30,45,60,90,120].map(n =>
+          `<button class="control" data-minutes="${n}">${n} min</button>`).join("")}
+      </div>
+      <form>
+        <input type="number" inputmode="numeric" required min="1" max="1440" step="1"
+          placeholder="Custom minutes" aria-label="Custom minutes">
+        <button class="control primary">Set</button>
+      </form>
+      <button class="control" data-stop-sleep hidden>Cancel timer</button>
+      <button class="control" data-close>Close</button>`;
+    const choose = minutes => {
+      dialog.close();
+      if (this._room()?.id !== room.id) return;
+      if (minutes) this._send("start_sleep_timer", { minutes });
+      else this._send("cancel_sleep_timer");
+    };
+    dialog.querySelectorAll("[data-minutes]").forEach(b => {
+      b.onclick = () => choose(Number(b.dataset.minutes));
+    });
+    dialog.querySelector("form").onsubmit = event => {
+      event.preventDefault();
+      choose(dialog.querySelector("input").valueAsNumber);
+    };
+    dialog.querySelector("[data-stop-sleep]").onclick = () => choose(0);
+    dialog.querySelector("[data-close]").onclick = () => dialog.close();
+    dialog.onclose = () => { dialog.remove(); this._render(); };
+    this.shadowRoot.append(dialog);
+    this._tickSleep();
+    dialog.showModal();
+  }
+
   _click(event) {
     const button = event.target.closest("button");
     if (!button || button.disabled) return;
@@ -442,6 +510,10 @@ class CharmHousePanel extends HTMLElement {
     const action = button.dataset.action;
     const value = button.dataset.value;
     if (!action) return;
+    if (action === "sleep") {
+      this._openSleep();
+      return;
+    }
     if (action.startsWith("editor-")) {
       this._editorAction(action, value);
       return;
@@ -1111,7 +1183,23 @@ class CharmHousePanel extends HTMLElement {
         .room-topbar { flex-wrap:nowrap; gap:8px; margin-bottom:5px; }
         .room-heading-compact { flex:1; min-width:0; }
         .room-heading-compact h2 { overflow-wrap:anywhere; }
-        .power-grid { flex:none; margin:0; gap:5px; }
+        .power-grid { flex:none; margin:0; gap:5px; grid-template-columns:auto auto 44px; }
+        .power-grid .armed, [data-sleep-clock] { background:#ffca62; color:#3e2600; }
+        [data-sleep-clock] { padding:3px 8px; border-radius:10px; font-weight:700;
+          font-variant-numeric:tabular-nums; white-space:nowrap; }
+        [data-sleep-clock].soon { background:#ba2030; color:white; }
+        .sleep-picker { width:min(310px,90vw); box-sizing:border-box; border:0;
+          border-radius:18px; padding:18px; color:var(--primary-text-color,#222);
+          background:var(--card-background-color,white); text-align:center; }
+        .sleep-picker::backdrop { background:#0008; }
+        .sleep-picker h3 { margin:0 0 12px; overflow-wrap:anywhere; }
+        .sleep-options, .sleep-picker form { display:grid; gap:8px; margin-top:12px;
+          grid-template-columns:1fr 1fr; }
+        .sleep-picker form { grid-template-columns:1fr 64px; }
+        .sleep-picker input { min-width:0; font-size:16px; padding:6px; border-radius:10px;
+          background:transparent; color:inherit; border:1px solid var(--divider-color,#888); }
+        .sleep-picker > button { margin-top:10px; width:100%; }
+        .sleep-picker [data-stop-sleep] { background:#ba2030; color:white; }
         .power-grid .control { min-height:44px; padding:5px 8px; font-size:11px; white-space:nowrap; }
         .power-grid .control ha-icon { --mdc-icon-size:16px; margin-right:3px; }
         .compact-status { display:flex; align-items:flex-start; flex-wrap:wrap; gap:8px; min-height:22px; }
@@ -1169,10 +1257,15 @@ class CharmHousePanel extends HTMLElement {
               <div class="power-grid" role="group" aria-label="TV power controls">
                 ${this._button("ON","power_on","","primary",busy,"mdi:power")}
                 ${this._button("OFF","power_off","","poweroff",false,"mdi:power")}
+                <button class="control" data-action="sleep" aria-label="Sleep timer"
+                  data-sleep-room="${this._escape(room.id)}" aria-haspopup="dialog">
+                  <ha-icon icon="mdi:weather-night"></ha-icon>
+                </button>
               </div>
             </div>
             <div class="compact-status" title="Power quality: ${this._escape(quality)}">
               <span class="room-power ${powered.toLowerCase()}"><span class="room-dot"></span>TV ${powered}</span>
+              <span data-sleep-clock role="timer" hidden></span>
               ${powered !== "OFF" ? '<span class="compact-detail">' + this._escape(currentStatus.detail) + '</span>' : ""}
             </div>
 
@@ -1253,6 +1346,7 @@ class CharmHousePanel extends HTMLElement {
         </section>
       </div>
     `;
+    if (this.shadowRoot.querySelector(".sleep-picker[open]")) return;
     if (markup === this._lastMarkup || this._interacting) return;
     this._lastMarkup = markup;
     // Replacing all content can temporarily collapse HA's outer scroll
@@ -1265,6 +1359,7 @@ class CharmHousePanel extends HTMLElement {
     }
     const railScroll = this.shadowRoot.querySelector(".room-rail")?.scrollTop || 0;
     this.shadowRoot.innerHTML = markup;
+    this._tickSleep();
     for (const [node, left, top] of scrollPositions) {
       node.scrollLeft = left;
       node.scrollTop = top;

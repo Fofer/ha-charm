@@ -52,6 +52,9 @@ from .dvr_activity import DvrActivity
 
 _LOGGER = logging.getLogger(__name__)
 SCHEMA_ROOM = vol.Schema({vol.Required(ATTR_ROOM): cv.string})
+SCHEMA_SLEEP = SCHEMA_ROOM.extend({
+    vol.Required("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
+})
 SCHEMA_KEY = vol.Schema({
     vol.Required(ATTR_ROOM): cv.string,
     vol.Required(ATTR_KEY): vol.In(KEYS),
@@ -104,6 +107,10 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             await room.async_power_on()
         elif action == SERVICE_POWER_OFF:
             await room.async_power_off()
+        elif action == "start_sleep_timer":
+            room.start_sleep_timer(call.data["minutes"])
+        elif action == "cancel_sleep_timer":
+            room.cancel_sleep_timer()
         elif action == SERVICE_SEND_KEY:
             await room.async_send_key(call.data[ATTR_KEY])
         elif action == SERVICE_TUNE:
@@ -120,12 +127,15 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             await room.async_volume(action)
 
     for action in (
+        "start_sleep_timer", "cancel_sleep_timer",
         SERVICE_POWER_ON, SERVICE_POWER_OFF, SERVICE_SEND_KEY,
         SERVICE_TUNE, SERVICE_WATCH, SERVICE_GUIDE,
         SERVICE_CHANNELS_HOME, SERVICE_LAUNCH_APP,
         SERVICE_MUTE, SERVICE_VOLUME_UP, SERVICE_VOLUME_DOWN,
     ):
-        if action == SERVICE_SEND_KEY:
+        if action == "start_sleep_timer":
+            schema = SCHEMA_SLEEP
+        elif action == SERVICE_SEND_KEY:
             schema = SCHEMA_KEY
         elif action == SERVICE_TUNE:
             schema = SCHEMA_TUNE

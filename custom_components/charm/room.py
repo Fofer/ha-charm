@@ -155,6 +155,10 @@ class CharmRoom:
                      for fav in self.favorites]
         return {
             "id": self.room_id,
+            "sleep_remaining": (
+                max(0, self._sleep_timer.when() - self.hass.loop.time())
+                if self._sleep_timer is not None else 0
+            ),
             "name": self.name,
             "room_icon": self.config.get(CONF_ROOM_ICON, ""),
             "type": self.streamer_type,
