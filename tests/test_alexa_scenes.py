@@ -104,7 +104,7 @@ def test_default_scene_platform_does_not_create_any_entities():
     assert "alexa_scene_manager" not in hass.data["charm"]
 
 
-def test_one_opted_in_publisher_creates_six_controls_plus_global_favorites():
+def test_one_opted_in_publisher_creates_controls_plus_global_favorites():
     scene = _load_scene()
     hass = DummyHass({
         "bar": _room(("NBC 5", "5.1"), ("CBS 2", "2.1")),
@@ -118,8 +118,8 @@ def test_one_opted_in_publisher_creates_six_controls_plus_global_favorites():
             for entity in entities
         ]
     ))
-    assert len(added) == 26
-    assert len({a._attr_unique_id for a in added}) == 26
+    assert len(added) == 30
+    assert len({a._attr_unique_id for a in added}) == 30
     nbc = next(a for a in added if a._attr_name == "CHaRM Watch NBC 5")
     assert nbc.extra_state_attributes["charm_room_channels"] == {
         "bar": "5.1",
@@ -169,7 +169,7 @@ def test_second_publisher_is_ignored_and_refresh_tracks_room_changes():
         await scene.async_setup_entry(hass, first, add)
         await scene.async_setup_entry(hass, second, add)
         initial = len(added)
-        assert initial == 25
+        assert initial == 29
         manager = hass.data["charm"]["alexa_scene_manager"]
         original = tuple(manager.intents)
         hass.data["charm"]["rooms"]["kitchen"] = _room(("NBC 5", "505"), ("CBS 2", "2.1"))
@@ -177,7 +177,7 @@ def test_second_publisher_is_ignored_and_refresh_tracks_room_changes():
         assert len(added) == initial
         assert manager.intents == original
         await manager.async_add_channel("CBS 2", "2.1")
-        assert len(added) == 26
+        assert len(added) == 30
         cbs = next(entity for entity in added if entity._attr_name == "CHaRM Watch CBS 2")
         hass.data["charm"]["rooms"]["kitchen"] = _room()
         await manager.async_refresh()
@@ -461,4 +461,63 @@ def test_direct_scene_routes_without_echo_and_fails_closed_when_ambiguous():
         household["alexa_scenes"] = False
         await router.async_route(intent, time.time())
         assert calls == ["2.1", "2.1"]
+    asyncio.run(run())
+
+
+def test_room_sleep_timers_replace_cancel_and_suspend_only_target():
+    from unittest.mock import AsyncMock, Mock, patch
+
+    scene = _load_scene()
+    package = scene.__package__
+    channels = types.SimpleNamespace(CHANNELS_APP_IDS=(), ChannelsClient=object)
+    with patch.dict(sys.modules, {
+        package + ".channels": channels,
+        "homeassistant.exceptions": types.SimpleNamespace(HomeAssistantError=Exception),
+    }):
+        room_module = importlib.import_module(package + ".room")
+    hass = DummyHass()
+    hass.loop = Mock()
+    hass.loop.call_later.side_effect = lambda delay, fire: Mock(delay=delay, fire=fire)
+    rooms = hass.data["charm"]["rooms"]
+    for name in ("den", "bedroom"):
+        room = room_module.CharmRoom(hass, name, name, {
+            "streamer_type": "apple_tv", "streamer_remote": "remote." + name,
+        })
+        room.call_required = AsyncMock()
+        room._tv_action = AsyncMock()
+        rooms[name] = room
+
+    async def schedule(name, minutes):
+        intent = scene.VoiceIntent(f"control_sleep_{minutes}", "Sleep", "control", f"sleep_{minutes}")
+        await scene.AlexaVoiceRouter._dispatch(rooms[name], name, intent)
+        timer = rooms[name]._sleep_timer
+        assert timer.delay == minutes * 60
+        return timer
+
+    async def run():
+        den, bedroom = rooms["den"], rooms["bedroom"]
+        first = await schedule("den", 15)
+        other = await schedule("bedroom", 120)
+        first.fire()  # Replacement before the queued task can run.
+        replacement = await schedule("den", 30)
+        await asyncio.gather(*hass.tasks)
+        first.cancel.assert_called_once()
+        den.call_required.assert_not_awaited()
+        replacement.fire()
+        await asyncio.gather(*hass.tasks)
+        den.call_required.assert_awaited_once_with(
+            "remote", "send_command", "remote.den", command="suspend"
+        )
+        den._tv_action.assert_awaited_once_with("turn_off")
+        assert den._sleep_timer is None
+        bedroom.call_required.assert_not_awaited()
+        assert bedroom._sleep_timer is other
+        await bedroom.async_power_off()
+        other.cancel.assert_called_once()
+        assert bedroom._sleep_timer is None
+        pending = await schedule("den", 60)
+        den.cancel_sleep_timer()
+        pending.cancel.assert_called_once()
+        assert den._sleep_timer is None
+
     asyncio.run(run())

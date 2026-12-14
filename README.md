@@ -29,9 +29,9 @@ The goal is simple: configure the choices once, so the rest of the family can wa
 
 CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
 
-## Current release: v0.2.0a44 (alpha)
+## Current release: v0.2.0a46 (alpha)
 
-[Download the current prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0a44) through HACS with prereleases enabled. This release includes native DIRECTV and Xfinity favorites, Apple TV video favorites and their Alexa scenes, plus the updated settings and app shortcuts.
+[Download the current prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.2.0a46) through HACS with prereleases enabled. This release adds four room-aware TV sleep timer scenes for 15, 30, 60 and 120 minutes. Existing Alexa scene IDs stay the same.
 
 In a44, the now-playing label identifies **Xfinity Stream** and **DIRECTV** explicitly. A provider favorite glows when explicit channel metadata identifies it. If CHaRM has only sent a tune request, a dashed **Last selected (unconfirmed)** indicator distinguishes that request from confirmed playback. A program title alone is not used to guess the channel, and this status handling adds no tuning delay.
 
@@ -125,6 +125,20 @@ CHaRM adds one configurable room per television and one sidebar dashboard for th
 - Choose favorites placement and household navigation style. Extended Channels seek, marker skip and recording controls require a reachable compatible client API; hardware verification is ongoing.
 
 No copied remote-dashboard YAML is required.
+
+### Alexa TV sleep timers
+
+With Alexa scene publishing enabled, CHaRM automatically adds four household
+scenes named **CHaRM TV Sleep Timer 15 Minutes**, **30 Minutes**, **60 Minutes**
+and **120 Minutes**. Existing scenes keep their IDs. Expose the new scenes to
+Alexa and assign each one a voice routine, for example “TV off in 30 minutes.”
+Run the scene immediately so CHaRM can identify the Echo that heard the request.
+
+Each room has its own countdown. A second request replaces that room’s timer.
+When time runs out CHaRM runs the same action as TV Off in the original room,
+including Apple TV suspend where configured. Direct mode uses its usual target.
+Turning off the room through CHaRM, unloading that room or restarting Home
+Assistant clears its timer. A physical remote power cycle can leave a timer active.
 
 ## Supported playback devices
 

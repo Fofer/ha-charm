@@ -29,6 +29,8 @@ class VoiceIntent:
     household_channel: str | None = None
 
 
+SLEEP_MINUTES = {f"sleep_{minutes}": minutes for minutes in (15, 30, 60, 120)}
+
 CONTROL_ACTIONS: tuple[tuple[str, str], ...] = (
     # Keep these six existing scene keys/names stable for Alexa discovery.
     ("tv_on", "TV On"),
@@ -56,6 +58,8 @@ CONTROL_ACTIONS: tuple[tuple[str, str], ...] = (
     ("app_apple_tv", "Apple TV"),
     ("app_disney", "Disney Plus"),
     ("app_channels", "Channels"),
+    *((action, f"TV Sleep Timer {minutes} Minutes")
+      for action, minutes in SLEEP_MINUTES.items()),
 )
 
 def _name_key(name: str) -> str:

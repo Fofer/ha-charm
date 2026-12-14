@@ -21,6 +21,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .alexa_catalog import SLEEP_MINUTES
 from .const import CONF_ALEXA_ECHO_EVENTS, CONF_ALEXA_LIVE_ENABLED, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -295,6 +296,8 @@ class AlexaVoiceRouter:
         action = intent.action
         if intent.kind == "favorite":
             await room.async_tune(dict(intent.room_channels).get(room_id) or getattr(intent, "household_channel", None))
+        elif action in SLEEP_MINUTES:
+            room.start_sleep_timer(SLEEP_MINUTES[action])
         elif action == "tv_on":
             await room.async_watch()  # Historical TV On resumes last live channel.
         elif action == "tv_off":

@@ -20,7 +20,7 @@ def room(favorites):
 def test_legacy_parity_control_scenes_with_no_rooms():
     entries, conflicts = module.build_voice_catalog({})
     assert conflicts == ()
-    assert len(entries) == 24
+    assert len(entries) == 28
     assert [entry.name for entry in entries[:6]] == [
         "CHaRM TV On", "CHaRM TV Off",
         "CHaRM Volume Up", "CHaRM Volume Down",
@@ -38,11 +38,11 @@ def test_one_global_favorite_per_name_across_rooms_with_distinct_numbers():
     }
     entries, conflicts = module.build_voice_catalog(rooms)
     assert conflicts == ()
-    assert len(entries) == 26
+    assert len(entries) == 30
     nbc = next(entry for entry in entries if entry.name == "CHaRM Watch NBC 5")
     assert nbc.room_channels == (("bar", "5.1"), ("kitchen", "505"))
     assert nbc.action == "tune"
-    assert all(entry.kind == "control" for entry in entries[-24:])
+    assert all(entry.kind == "control" for entry in entries[-28:])
 
 
 def test_stable_identity_when_rooms_reordered_or_favorite_label_case_changes():
@@ -154,7 +154,7 @@ def test_household_favorite_without_any_rooms_creates_stable_scene_for_later():
 
 def test_upgrade_adds_streaming_controls_without_replacing_old_intents():
     entries, _ = module.build_voice_catalog({})
-    old = entries[:-3]
+    old = entries[:19]
     updated = module.append_missing_controls(old)
     assert updated[:len(old)] == old
     assert updated == entries
@@ -167,3 +167,16 @@ def test_saved_video_scene_only_targets_apple_rooms():
     intents, _ = module.build_voice_catalog(rooms, [video])
     scene = next(i for i in intents if i.name == "CHaRM Watch Bears")
     assert scene.room_channels == (("apple_tv", video["number"]),)
+
+
+def test_sleep_upgrade_keeps_existing_controls_and_favorites():
+    entries, _ = module.build_voice_catalog({"den": room([{"name": "CBS", "number": "2.1"}])})
+    old = [item for item in entries if not item.action.startswith("sleep_")]
+    updated = module.append_missing_controls(old)
+    assert updated[:len(old)] == old
+    assert [(item.key, item.name) for item in updated[len(old):]] == [
+        (f"control_sleep_{n}", f"CHaRM TV Sleep Timer {n} Minutes")
+        for n in (15, 30, 60, 120)
+    ]
+    assert module.append_missing_controls(updated) == updated
+    assert updated == entries

@@ -307,7 +307,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         data = hass.data[DOMAIN]
-        data["rooms"].pop(slugify(str(entry.data[CONF_NAME])), None)
+        room = data["rooms"].pop(slugify(str(entry.data[CONF_NAME])), None)
+        if room is not None:
+            room.cancel_sleep_timer()
         manager = data.get("alexa_scene_manager")
         if manager is not None and manager.entry_id == entry.entry_id:
             # The scene platform was unloaded with its publishing entry.

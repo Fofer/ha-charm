@@ -64,6 +64,7 @@ class CharmRoom:
         self.config = dict(config)
         self.inferred_on: bool | None = None
         self._listeners: list[Callable[[], None]] = []
+        self._sleep_timer: asyncio.TimerHandle | None = None
         self._tune_lock = asyncio.Lock()
         # Last-request-wins: cancel the previous in-flight playback monitor
         # before issuing another channel link to the same room.
@@ -313,7 +314,34 @@ class CharmRoom:
         self.inferred_on = True
         self.notify()
 
+    def cancel_sleep_timer(self) -> None:
+        """Forget any pending shutoff, including one queued for dispatch."""
+        if self._sleep_timer is not None:
+            self._sleep_timer.cancel()
+            self._sleep_timer = None
+
+    def start_sleep_timer(self, minutes: int) -> None:
+        """Schedule only this room. Never hold the Alexa queue during a timer."""
+        self.cancel_sleep_timer()
+
+        async def expire() -> None:
+            # A replacement, manual off or unload can win after the callback.
+            if self._sleep_timer is not handle:
+                return
+            self._sleep_timer = None
+            try:
+                await self.async_power_off()
+            except Exception:
+                _LOGGER.exception("Sleep timer failed to turn off %s", self.room_id)
+
+        def fire() -> None:
+            self.hass.async_create_task(expire(), f"CHaRM sleep timer: {self.room_id}")
+
+        handle = self.hass.loop.call_later(minutes * 60, fire)
+        self._sleep_timer = handle
+
     async def async_power_off(self) -> None:
+        self.cancel_sleep_timer()
         await self._interrupt_apple_tune()
         if self.is_integrated:
             await self.call_required(
