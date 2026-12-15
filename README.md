@@ -1,33 +1,44 @@
-# CHaRM — One Home Assistant remote for Channels DVR, DIRECTV and Xfinity
+# CHaRM — Whole-home TV control for Home Assistant
 
-<img src="charm-logo.png" alt="CHaRM logo: television, home and remote control" width="160">
+<img src="charm-logo.png" alt="CHaRM logo" width="116" align="right">
 
-**Channels Home Automation Remote Manager** brings television controls, channel favorites and optional room-aware Alexa voice control together in Home Assistant. Start with [Channels DVR](https://getchannels.com/), then mix in favorites that open the native DIRECTV and Xfinity Stream apps on Apple TV or Android TV / Google TV. Apple TV video favorites can open a saved YouTube video, too.
-
-**One button. One voice command. Any room.**
+**CHaRM (Channels Home Automation Remote Manager)** brings Apple TV, Android TV, Google TV and Channels DVR together in one Home Assistant dashboard. Configure each room once, then use the same setup from your phone, Alexa, Home Assistant automations or a [TiVo remote](#use-a-tivo-remote-with-apple-tv-and-channels-dvr) in the physical remote preview.
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
+[Install with HACS](#install-with-hacs) · [See the remote](#screenshots) · [Set up Alexa](docs/ALEXA_MIGRATION.md) · [Try TiVo support](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)
+
 ## Why I built CHaRM
 
-They say necessity is the mother of invention. In my case, the women in my family had had enough of how complicated watching television had become. We had more choices than ever, but simply turning on a show meant knowing which remote, which app, which provider and sometimes which input to use. They wanted to watch TV. I wanted to make that simple again.
+I wanted to say “Alexa, watch ESPN” in the kitchen and have it work just as it does in the basement. The kitchen uses an Android TV streamer. The basement has an Apple TV and a separate receiver. My family shouldn't have to remember which app carries the channel or which remote changes the volume.
 
-I started with Channels DVR to bring live television into one place. But some stations were unavailable or worked better through a provider's own app. Asking everyone to remember those exceptions would bring the complexity right back. So I added DIRECTV and Xfinity Stream to the same favorite list: choose a channel, and CHaRM handles the room controls and sends the request to the appropriate app.
+I could wire that together in Home Assistant with scripts, scenes, automations and dashboard cards. The work was keeping all those pieces in sync across several TVs. With CHaRM I can set up a household favorite once, choose a different source in one room and keep the same controls everywhere.
 
-Then came the next request: “Can't we just use Alexa?” Voice control was supposed to make things easier, but remembering different commands for different televisions wasn't the answer. CHaRM's optional room-aware Alexa setup connects an Echo to a room, so a routine such as “watch ESPN” can target the television where the request came from.
+## One setup for each room
 
-The goal is simple: configure the choices once, so the rest of the family can watch what they want without having to understand the system behind it.
+| How you watch | What CHaRM does |
+| --- | --- |
+| Home Assistant dashboard | See which TVs are on and what's playing where the devices report it. Pick a room to change channels, adjust the receiver or set a sleep timer. |
+| Room-aware Alexa | Map each Echo to a TV. A routine like “watch ESPN” uses the room where you asked. |
+| Home Assistant automations | Use CHaRM actions to tune a channel, start playback or turn off a room from an existing automation. |
+| TiVo peanut remote (preview) | Assign a remote to one TV. Its buttons stay with that room even when someone uses the dashboard to control another TV. |
 
-## What it brings together
+A favorite can tune Channels DVR or open a station in DIRECTV or Xfinity Stream. On Apple TV, you can also save a YouTube video as a favorite. Each provider needs its own signed-in app and subscription where required.
 
-- **One remote for the room:** TV power, volume, navigation, playback and app shortcuts in a dashboard that works on a phone or desktop.
-- **One favorite list across providers:** Channels DVR, DIRECTV and Xfinity favorites side by side, with station logos and provider labels. Choose the provider for each favorite during setup.
-- **Household defaults with room-specific choices:** Share favorites across televisions, add a few for one room, or give a room its own list.
-- **Alexa that knows the room:** With the required integrations, scenes and routines configured, use familiar requests without naming a different television every time.
-- **Saved videos on Apple TV:** Give a YouTube link a name such as “Dog TV,” then launch it from a favorite or an Alexa scene.
-- **A view of the whole house:** See television power and the app, channel and program information available from each room's integrations.
+[![CHaRM dashboard with room selection, Apple TV controls and Channels DVR favorites](charm-desktop-remote.png)](#screenshots)
 
-CHaRM coordinates your existing Home Assistant devices and signed-in apps. It does not supply television subscriptions, install provider apps or replace their authentication and playback systems.
+## Use a TiVo remote with Apple TV and Channels DVR
+
+One thing I missed after moving to Apple TV was the full-size TiVo remote. I paired a **TiVo VOX S6V** with a Raspberry Pi 5 and assigned it to the Apple TV in CHaRM. From the couch I can press Guide, type a channel number and use separate buttons for navigation, playback and receiver volume. The TiVo button takes me Home and wakes my setup.
+
+In Channels on Apple TV 4K, highlight a channel in Guide or On Now, hold OK for half a second, then release. Look for **Watch → Multiview** in the menu. The app determines which options appear.
+
+**Which version do I need?**
+
+- **[Stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest)** for dashboard, favorites, Alexa and automation control. No Bluetooth bridge or MQTT required for these features.
+- **[CHaRM v0.3.0a5 prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5)** plus **[Remote Bridge 0.1.3](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the S6V. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
+
+Start with [one working room](#install-with-hacs), then follow the [bridge installation and pairing guide](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). **Verify the Linux power guard before pressing Power.** The smaller TiVo Stream 4K remote and the Pi Zero have not been verified with this setup.
 
 ## CHaRM v0.2.1
 
@@ -80,7 +91,7 @@ CHaRM is available as a **custom HACS repository**; it is not yet listed in the 
 
 1. Open HACS in Home Assistant. Use the button above or select the three-dot menu → **Custom repositories**.
 2. Add `https://github.com/srhunt-cyber/ha-charm` with category **Integration**.
-3. Find CHaRM and download the [latest stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest).
+3. Find CHaRM and download the [latest stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest). For physical remotes, enable prereleases in the version picker and select **v0.3.0a5** instead.
 4. Restart Home Assistant Core.
 5. Go to **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** first, then add each television as a separate room.
 6. Open CHaRM in the sidebar. Use the **settings gear** to configure the DVR server address, favorites, client mapping and display preferences. Alexa is optional.

@@ -1,0 +1,187 @@
+# CHaRM Remote Bridge 0.1.3 for TiVo VOX S6V
+
+Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM for Home Assistant](https://github.com/srhunt-cyber/ha-charm). This standalone Linux service reads paired S6V buttons and sends them to MQTT. CHaRM chooses the TV and actions. The bridge is a separate install from HACS.
+
+**Hardware preview.** Tested with a Raspberry Pi 5, 64-bit Debian Trixie, BlueZ 5.82 and a TiVo S6V. Look for `TiVo_S6V_Remote` during pairing. Other TiVo remotes and Pi models are unverified. You need a working CHaRM room, the Home Assistant MQTT integration, a shared broker and a Linux host with Bluetooth, systemd and udev. The installer uses Debian packages.
+
+> **Do not press the remote's Power button before checking protection.** Linux can treat it as a request to shut down the host. Keep both supplied udev rules installed.
+
+## Install the bridge
+
+1. Install [CHaRM v0.3.0a5](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5) from the HACS version picker with prereleases enabled. Restart Home Assistant, refresh the panel and test the room from your phone.
+2. Remove one battery from each S6V paired to this host and wait for the remotes to disconnect. The installer checks for active devices.
+3. On the Linux host, run the following in a new checkout. Review [install.sh](install.sh) before running it as root. It installs dependencies, creates a dedicated service account, installs input protection and starts the service with MQTT disabled on a fresh install.
+
+```sh
+git clone --depth 1 --branch main --sparse https://github.com/srhunt-cyber/ha-charm.git charm-bridge-source
+cd charm-bridge-source
+git sparse-checkout set bridge
+cd bridge
+sudo bash install.sh
+charm-remote --version
+```
+
+## BlueZ setup
+
+Check `/etc/bluetooth/main.conf`. Skip this change on an already configured host. On a fresh host back up the file and edit the **existing** `[GATT]` section. Keep only one active `ExchangeMTU` entry. A line beginning with `#` is a comment.
+
+```sh
+sudo cp -an /etc/bluetooth/main.conf /etc/bluetooth/main.conf.pre-tivo
+sudoedit /etc/bluetooth/main.conf
+```
+
+```ini
+[GATT]
+ExchangeMTU = 64
+```
+
+This applies to the entire Bluetooth adapter. Schedule the interruption before restarting Bluetooth. Check that the controller powers up before pairing.
+
+```sh
+sudo systemctl restart bluetooth
+sudo bluetoothctl power on
+bluetoothctl show | grep Powered
+```
+
+Reinsert the battery, pair the first remote below and test the local monitor before enabling MQTT. To roll back an incompatible Bluetooth change, first verify the backup is the intended original, restore it and restart Bluetooth.
+
+## Pair a remote
+
+### 1. Identify the new remote
+
+On the Pi that will receive the buttons, run these commands as your usual SSH user. Note the addresses already registered. Leave working remotes paired. Wake only the new remote near the Pi.
+
+```sh
+charm-remote --version
+sudo charm-remote status
+bluetoothctl show | grep Powered
+sudo grep -E '^\[GATT\]|^[[:space:]]*ExchangeMTU' /etc/bluetooth/main.conf
+sudo charm-remote pair
+```
+
+Before following the pairing prompt, check the output above it. The expected starting state is `Powered: yes` and `ExchangeMTU = 64` under `[GATT]`. If either is missing, exit with Ctrl+C and see [BlueZ setup](#bluez-setup). Adding a remote does not require reinstalling the bridge, changing MQTT credentials or removing batteries from other remotes.
+
+1. While the scan runs, tap **2**. If the LED stays red or the remote was previously paired elsewhere, hold **TiVo + Back** together until the LED flashes amber slowly, then release both buttons. On our S6V this restored Bluetooth advertising. Powering down the old TiVo alone did not fix it.
+2. **Check the address.** The picker includes cached devices. If only the old address appears, type `r` and press Enter to refresh. If the only entry is the intended remote, press Enter to select it. With multiple entries, paste the new address including colons. A blank line refreshes a multi-device list.
+3. Approve only a matching request for your own remote. The bridge reuses an existing bond when possible, requests trust and connection, saves the address, then restarts the bridge service. Expect a short interruption for the other remotes on this Pi.
+4. Record the physical remote label, bridge ID, Bluetooth address, intended room and target player. Label identical remotes before moving them to their rooms. Use the topic identity below to confirm which one you are holding.
+
+For a known address, substitute its actual value for the example and skip the picker.
+
+```sh
+sudo charm-remote pair AA:BB:CC:DD:EE:FF
+```
+
+### 2. Verify protection and capture
+
+```sh
+sudo charm-remote status
+sudo journalctl -u charm-remote -n 25 --no-pager
+```
+
+For the **new address**, check all three conditions.
+
+- `Paired`, `Trusted` and `Connected` say `yes`. Check for `Bonded: yes` where available.
+- Two key inputs report `guard present, logind has no open handle`. The S6V exposed four input nodes in testing. Only the keypad and consumer control nodes delivered key events. Linux can renumber them on every connection.
+- The current service instance logged `Captured` for both key inputs with the correct address. A saved Bluetooth bond or `registered 2` alone does not prove button delivery.
+
+Stop button testing if an input is missing, refused or unprotected. See [Power protection](#power-protection). Do not add the service account to the general `input` group.
+
+## Connect MQTT and assign a TV
+
+Run `sudo charm-remote monitor` and tap **2**. Check for a button event, then use Ctrl+C to leave the log. To configure the broker, run `sudo charm-remote mqtt`. Enter the host, TLS choice, port and credentials. Use a trusted broker and restrict each bridge account to its own topics. Anyone able to publish matching events can control the assigned room. Keep the credentials in `/etc/charm-remote/config.json` private.
+
+1. Check for live messages on `charm/bridge/+/remote/+/event` in Home Assistant. The discovery prefix is independent. Keep button events non-retained.
+2. In the CHaRM panel as an administrator, open **Physical remotes → Add remote**. Tap **2** on the new remote during the 20-second listening window. Choose its TV, name it and select **Save remote**.
+3. Test Guide, digits, OK and Volume Down. Hold OK for at least half a second and release to send a held Select. In the mapping editor, choose **OK (hold)** to customize it while leaving Select at its default.
+4. Once both inputs pass the power check, Power toggles the room. Unknown state sends Off. Choose **Room off** or **Ignore** if preferred.
+
+Repeat pairing and assignment for additional remotes. Configure MQTT once per host. Install each bridge independently so it generates its own bridge ID. Removing a CHaRM assignment preserves Bluetooth pairing.
+
+## Button map
+
+The bridge sends the button names below. CHaRM supplies the defaults. Arrows and playback buttons work independently. The four vendor buttons use the raw HID interface.
+
+| Control | Linux event | MQTT button | Action or suggested shortcut |
+|---|---|---|---|
+| Up | 103 KEY_UP | `up` | Navigate up |
+| Down | 108 KEY_DOWN | `down` | Navigate down |
+| Left | 105 KEY_LEFT | `left` | Navigate left |
+| Right | 106 KEY_RIGHT | `right` | Navigate right |
+| OK / Select | 353 KEY_SELECT | `select` | Confirm |
+| Back / Escape | 1 KEY_ESC | `back` | Back or Menu |
+| Play | 207 KEY_PLAY | `play` | Start or resume |
+| Pause | 119 KEY_PAUSE | `pause` | Pause |
+| Rewind | 168 KEY_REWIND | `rewind` | Rewind |
+| Fast Forward | 208 KEY_FASTFORWARD | `fast_forward` | Fast forward |
+| Replay | 165 KEY_PREVIOUSSONG | `previous` | Skip back |
+| Advance | 163 KEY_NEXTSONG | `next` | Skip ahead |
+| Slow | 409 KEY_SLOW | `slow` | Slow playback if supported |
+| Record | 167 KEY_RECORD | `record` | Reserved |
+
+### Tuning, audio and shortcuts
+
+| Control | Linux event | MQTT button | Action or suggested shortcut |
+|---|---|---|---|
+| Digits 1 through 9 | 2 through 10, KEY_1 through KEY_9 | `1` through `9` | Append one digit |
+| Zero | 11 KEY_0 | `0` | Append zero |
+| Guide | 362 KEY_PROGRAM | `guide` | Open Channels guide |
+| Enter / Last | 405 KEY_LAST | `last` | Confirm pending digits |
+| Channel up | 402 KEY_CHANNELUP | `channel_up` | Next channel |
+| Channel down | 403 KEY_CHANNELDOWN | `channel_down` | Previous channel in lineup |
+| Volume up | 115 KEY_VOLUMEUP | `volume_up` | Room audio volume up |
+| Volume down | 114 KEY_VOLUMEDOWN | `volume_down` | Room audio volume down |
+| Mute | 113 KEY_MUTE | `mute` | Room audio mute |
+| Yellow | 400 KEY_YELLOW | `yellow` | Assign favorite |
+| Blue | 401 KEY_BLUE | `blue` | Assign favorite |
+| Red | 398 KEY_RED | `red` | Assign favorite |
+| Green | 399 KEY_GREEN | `green` | Assign favorite |
+| Video next | 241 KEY_VIDEO_NEXT | `video_next` | Confirm physical label first |
+| Info | 130 KEY_PROPS | `properties` | Custom action |
+| Power | 116 KEY_POWER | `power` | Toggle after guard check |
+| Exit | 375 | `key_375` | Back |
+| Clear | 111 | `key_111` | Clear digits |
+| Netflix | 240 | `scan_000c01c8` | Custom action |
+| Skip | 240 | `scan_000c00ce` | Advance |
+| TiVo | HID 11 3d | `tivo` | TV / Home |
+| Live TV | HID 11 3e | `live_tv` | Watch live TV |
+| Thumbs Up | HID 11 42 | `thumbs_up` | Favorite |
+| Thumbs Down | HID 11 41 | `thumbs_down` | Assign favorite |
+
+## Troubleshooting
+
+- **Connected but no keys** — Verify the active GATT MTU is 64, reconnect and check the two captured input nodes. A Bluetooth bond alone does not establish button delivery.
+- **TiVo, Live TV or thumbs missing** — Check for a captured vendor device in the log and verify both supplied rules are installed.
+- **No response in CHaRM** — Check the broker connection, assigned room and prerelease version. End any active learning session.
+- **Power warning** — Stop testing Power. Disconnect the remote, verify both udev rules and reconnect. Avoid granting access to unrelated input devices.
+
+### Power protection
+
+[69-charm-remote.rules](69-charm-remote.rules) clears `ID_INPUT_KEY` and `ID_INPUT_SWITCH` before Debian's `70-power-switch.rules` runs. [99-charm-remote.rules](99-charm-remote.rules) sets the bridge marker, ignores the device in libinput, removes the power tag and pins ownership to `root:charm-remote` with mode `0640`. The rules apply to Bluetooth inputs whose names start with `TiVo_S6V_Remote`, even before registration. The service opens only registered key nodes and requests an exclusive grab. The Pi's physical button stays outside the match.
+
+The first installation also has `69-charm-s6v.rules` and `99-zz-charm-s6v.rules` matching one specific address. Those files cover only that remote. Do not copy its address onto a second receiver or assume the first remote proves coverage for a second one.
+
+For a warning, keep hands off Power. With the remote connected, inspect only S6V nodes and the latest service messages. No event numbers are hardcoded.
+
+```bash
+(
+  sudo charm-remote status
+  for d in /sys/class/input/event*/device; do
+    grep -qs '^TiVo_S6V_Remote' "$d/name" || continue
+    node="/dev/input/$(basename "$(dirname "$d")")"
+    cat "$d/name" "$d/uniq"
+    ls -l "$node"
+    sudo udevadm info -q property -n "$node" |
+      grep -E '^(CHARM_REMOTE|LIBINPUT_IGNORE_DEVICE|ID_INPUT_KEY|ID_INPUT_SWITCH|TAGS|CURRENT_TAGS)='
+  done
+  sudo journalctl -u charm-remote -n 25 --no-pager
+)
+```
+
+Expect `CHARM_REMOTE=1`, no `power-switch` in either tag list, and no logind handle on either key node. If protection is missing, remove the battery, wait for disconnection and verify that both numbered rules were installed. Reinstall from a reviewed checkout if necessary. Reconnect after reloading rules, since a reload alone may leave old input handles open. Do not disable system-wide power handling or test Power to diagnose this. Other input handlers may also react on desktop systems.
+
+## Service and tests
+
+The installer enables automatic startup. Check `systemctl is-enabled charm-remote` and `systemctl is-active charm-remote`. Use `sudo charm-remote monitor` for live events. Logs may contain device addresses and button presses. Redact those details before sharing.
+
+Run `python3 -m unittest discover -s tests` from this folder with pexpect and paho-mqtt 2.x. To include the MQTT test, start an isolated local broker listening on 127.0.0.1 port 34883 and set `BRIDGE_TEST_BROKER=1`. Tests use simulated inputs.

@@ -1,0 +1,4 @@
+# Only Bluetooth S6V input nodes. Keep the host's own power switch intact.
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/bustype}=="0005", ATTRS{name}=="TiVo_S6V_Remote*", TAG-="power-switch", ENV{LIBINPUT_IGNORE_DEVICE}="1", ENV{CHARM_REMOTE}="1", GROUP:="charm-remote", MODE:="0640"
+# S6V vendor buttons, read only. Leave unrelated HID and power handling alone.
+ACTION!="remove", SUBSYSTEM=="hidraw", KERNEL=="hidraw*", KERNELS=="0005:0471:1204.*", ENV{CHARM_S6V_RAW}="1", GROUP:="charm-remote", MODE:="0640"

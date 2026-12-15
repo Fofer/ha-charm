@@ -1,0 +1,2 @@
+# Run before 70-power-switch.rules so logind never sees an S6V as a power switch.
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/bustype}=="0005", ATTRS{name}=="TiVo_S6V_Remote*", ENV{ID_INPUT_KEY}="0", ENV{ID_INPUT_SWITCH}="0"
