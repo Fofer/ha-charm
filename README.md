@@ -2,7 +2,7 @@
 
 <img src="charm-logo.png" alt="CHaRM logo" width="116" align="right">
 
-**CHaRM (Channels Home Automation Remote Manager)** brings Apple TV, Android TV, Google TV and Channels DVR together in one Home Assistant dashboard. Configure each room once, then use the same setup from your phone, Alexa, Home Assistant automations or a [TiVo remote](#use-a-tivo-remote-with-apple-tv-and-channels-dvr) in the physical remote preview.
+**CHaRM (Channels Home Automation Remote Manager)** brings Apple TV, Android TV and Google TV together in one Home Assistant dashboard. **Channels DVR is optional.** Configure each room once, then use the same setup from your phone, Alexa, Home Assistant automations or a [TiVo remote](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr) in the physical remote preview.
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
@@ -27,11 +27,23 @@ A favorite can tune Channels DVR or open a station in DIRECTV or Xfinity Stream.
 
 [![CHaRM dashboard with room selection, Apple TV controls and Channels DVR favorites](charm-desktop-remote.png)](#screenshots)
 
-## Use a TiVo remote with Apple TV and Channels DVR
+## Use a TiVo remote with Apple TV, with or without Channels DVR
 
-One thing I missed after moving to Apple TV was the full-size TiVo remote. I paired a **TiVo VOX S6V** with a Raspberry Pi 5 and assigned it to the Apple TV in CHaRM. From the couch I can press Guide, type a channel number and use separate buttons for navigation, playback and receiver volume. The TiVo button takes me Home and wakes my setup.
+I missed the feel of the full-size TiVo peanut remote when I switched to Apple TV. Now I tap the TiVo button from the couch and both the TV and Apple TV wake up. I can browse apps with the arrows, pause with a dedicated button and adjust the receiver volume without switching remotes. I don't even have to point it at the equipment closet.
 
-In Channels on Apple TV 4K, highlight a channel in Guide or On Now, hold OK for half a second, then release. Look for **Watch → Multiview** in the menu. The app determines which options appear.
+**You can use the TiVo VOX S6V with Apple TV without a TiVo box, Channels app or DVR server.** Pair it over Bluetooth with a Linux host, then assign it to an Apple TV room in CHaRM. The bridge sends button presses to Home Assistant over MQTT.
+
+| What you want to do | What you need |
+| --- | --- |
+| Go Home, navigate apps, select, go back, play and pause | Apple TV paired with Home Assistant. Playback controls depend on the app. |
+| Control power, volume and mute | Configure the room's TV and audio controls. Wake behavior depends on your equipment and HDMI-CEC settings. |
+| Open Guide, watch live TV or enter a channel number | Add Channels DVR, its Apple TV app and your lineup. Number entry tunes Channels. |
+
+**Using Apple TV without Channels?** Create Household settings, leave the DVR address blank and add a television. When setup asks where Channels runs, choose Apple TV. Select your Apple TV, set the room's volume control and skip the Channels client and lineup fields. [See the setup guide](docs/ALPHA_INSTALL.md).
+
+**Using Channels on Apple TV 4K?** Highlight a channel in Guide or On Now, hold OK for half a second and release. Look for **Watch → Multiview** if the app offers it.
+
+**Field test:** The remote has been stable in my media room with a Raspberry Pi 5, Apple TV and a separate Denon receiver. Physical remote support is still in preview.
 
 **Which version do I need?**
 
@@ -54,10 +66,11 @@ Compatibility with additional hardware and Home Assistant versions is still bein
 
 CHaRM combines existing devices and integrations; it does not pair televisions or install Channels for you.
 
-- **All rooms:** A working Channels DVR and Channels app on each playback device. Pair and test the actual streamer in Home Assistant first (Apple TV or Android TV Remote, or compatible Sony Bravia native control). Confirm its media player and navigation remote work.
+- **All rooms:** Pair and test the actual streamer in Home Assistant first (Apple TV or Android TV Remote, or compatible Sony Bravia native control). Confirm its media player and navigation remote work.
 - **Separate television and audio equipment:** Add the TV and AVR to Home Assistant first if CHaRM will control their power, status or volume. A Google TV television used only as an Apple TV display does not need ADB.
-- **Network:** Reserve stable LAN IP addresses on your router (DHCP reservations) for the DVR server, streaming devices and separately network-controlled TVs/AVRs. Record the DVR hostname/IP and each Channels client's IP. The DVR server uses TCP 8089; the client API uses TCP 57000. Home Assistant must be able to reach the relevant devices.
-- **Android / Google TV playback:** Enable Developer options and network debugging on the device, authorize Home Assistant, and configure the separate [Android Debug Bridge integration](https://www.home-assistant.io/integrations/androidtv/) alongside [Android TV Remote](https://www.home-assistant.io/integrations/androidtv_remote/) (or the supported Sony native remote). ADB is required for full Android app-launch functionality, not Apple TV.
+- **Channels features only:** Set up Channels DVR and install its app on each player you want to use for Channels.
+- **Network:** Reserve stable LAN IP addresses on your router (DHCP reservations) for the DVR server, streaming devices and separately network-controlled TVs/AVRs. If using Channels, record the DVR hostname/IP and each Channels client's IP. The DVR server uses TCP 8089; the client API uses TCP 57000. Home Assistant must be able to reach the relevant devices.
+- **Android / Google TV playback:** Enable Developer options and network debugging on the device, authorize Home Assistant, and configure the separate [Android Debug Bridge integration](https://www.home-assistant.io/integrations/androidtv/) alongside [Android TV Remote](https://www.home-assistant.io/integrations/androidtv_remote/) (or the supported Sony native remote). New Android rooms require an ADB launcher. Apple TV does not use ADB.
 - **Optional room-aware Alexa:** Configure both [Home Assistant Cloud / Nabu Casa Alexa](https://www.home-assistant.io/cloud/alexa/) for scene exposure and [Alexa Devices](https://www.home-assistant.io/integrations/alexa_devices/) for each Echo's voice-event entity. Neither is required for the dashboard.
 - **Optional:** MQTT companion for additional Android monitoring.
 
@@ -94,7 +107,7 @@ CHaRM is available as a **custom HACS repository**; it is not yet listed in the 
 3. Find CHaRM and download the [latest stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest). For physical remotes, enable prereleases in the version picker and select **v0.3.0a5** instead.
 4. Restart Home Assistant Core.
 5. Go to **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** first, then add each television as a separate room.
-6. Open CHaRM in the sidebar. Use the **settings gear** to configure the DVR server address, favorites, client mapping and display preferences. Alexa is optional.
+6. Open CHaRM in the sidebar. Use the **settings gear** to choose display preferences and favorites. Configure the DVR address and client mapping only if using Channels. Alexa is optional.
 
 See the [prerequisites](docs/PREREQUISITES.md) before configuring rooms. Home Assistant 2026.9.1 is a compatibility test target, not a verified minimum. Manual installation without HACS is also possible by copying `custom_components/charm/` into `/config/custom_components/` and restarting Core.
 
@@ -168,11 +181,11 @@ Assistant clears its timer. A physical remote power cycle can leave a timer acti
 
 ## Supported playback devices
 
-| Where the Channels app runs | CHaRM room type | Main Home Assistant entities |
+| Playback device | CHaRM room type | Main Home Assistant entities |
 | --- | --- | --- |
 | Apple TV | Apple TV + television | Apple TV `media_player` + `remote` |
 | NVIDIA Shield, Google TV Streamer, Chromecast **with Google TV**, TiVo Stream 4K or another Android/Google TV box | External Android / Google TV streaming device | **Android TV Remote** `media_player` + `remote` |
-| Sony, TCL, Philips or another smart TV running Android TV / Google TV with Channels installed | Built-in Android / Google TV | Android TV Remote or compatible Sony Bravia TV entities |
+| Sony, TCL, Philips or another smart TV running Android TV / Google TV | Built-in Android / Google TV | Android TV Remote or compatible Sony Bravia TV entities |
 
 **Chromecast naming:** A Google Cast / Chromecast entity is for casting, and is not interchangeable with an **Android TV Remote** entity. A cast-only Chromecast (without Android TV/Google TV and app installation) cannot be configured as a Channels Android playback device. A *Chromecast with Google TV* is supported as an Android/Google TV streaming device, subject to device testing.
 
@@ -186,7 +199,7 @@ explains the required and optional integrations.
 
 | Use case | Home Assistant integrations / requirements |
 | --- | --- |
-| **Basic TV controls** | Channels DVR and a working Channels client app; Apple TV, Android TV Remote, or compatible Sony Bravia TV integration (streamer media player and remote); optional physical TV/AVR integration for power and volume |
+| **Basic TV controls** | Apple TV, Android TV Remote, or compatible Sony Bravia TV integration (streamer media player and remote); optional physical TV/AVR integration for power and volume |
 | **Android app launch (required)** | Home Assistant **Android Debug Bridge** (ADB) integration, authorized on the TV/box, required for Android / Google TV; not used for Apple TV |
 | **Alexa scene exposure** | **Home Assistant Cloud / Nabu Casa Alexa** (or separately configured manual Alexa Smart Home alternative) to expose the scene to Alexa |
 | **Which Echo issued a voice request** | The separate **Alexa Devices** integration, providing `event.*_voice_event` entities for each Echo; required for the tested source-aware voice router |
@@ -200,10 +213,10 @@ want the CHaRM dashboard.
 
 ### Setting up a room correctly
 
-1. Choose **where Channels runs**: Apple TV, an external Android/Google TV device, or the smart TV itself.
+1. Choose your **playback device** from Apple TV, an external Android/Google TV device, or the smart TV itself.
 2. Select the **Streaming device** once. CHaRM resolves its playback media player and navigation remote when you save. Use **Playback and remote entity overrides** for manual configuration or ambiguous matches. Android uses Android TV Remote entities, not Google Cast. Existing room bindings remain available for review.
 3. Optionally choose a separate **physical TV power/status entity** and **volume-control device** (TV or AV receiver).
-4. On Android/Google TV, supply the **IP address of the device running Channels**, *not* the Channels DVR server IP. The local Channels client API uses TCP port `57000`.
+4. For Channels on Android/Google TV, supply the **IP address of the device running Channels**, *not* the Channels DVR server IP. The local Channels client API uses TCP port `57000`.
 5. For Android / Google TV, configure the separate **Android Debug Bridge (ADB)** integration. CHaRM selects a unique ADB entity when it belongs to the same Home Assistant device; otherwise choose it explicitly. ADB app launching is required regardless of the **Prefer ADB for navigation** switch. Leave that switch off for normal remote navigation, or enable it if navigation requires ADB. Apple TV does not use ADB.
 6. Configure the **CEC cold-wake workaround only for TVs that cannot be awakened through their HA TV entity** and where a streamer HDMI-CEC pulse is verified to work. This is not tied to LG, Sony or any particular TV brand.
 7. Use the CHaRM sidebar settings gear to select inherited, extended or custom favorites for each room. Legacy rooms retain custom favorites until you switch them.

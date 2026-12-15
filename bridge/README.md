@@ -2,6 +2,8 @@
 
 Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM for Home Assistant](https://github.com/srhunt-cyber/ha-charm). This standalone Linux service reads paired S6V buttons and sends them to MQTT. CHaRM chooses the TV and actions. The bridge is a separate install from HACS.
 
+**Use your TiVo peanut remote with Apple TV, with or without Channels DVR.** The TiVo button sends TV / Home. Navigation and playback have separate buttons. Assign volume to your receiver or TV in CHaRM. Guide, Watch LIVE and numeric tuning use Channels. If you don't use Channels, you can assign other actions to Guide and Live TV in the mapping editor.
+
 **Hardware preview.** Tested with a Raspberry Pi 5, 64-bit Debian Trixie, BlueZ 5.82 and a TiVo S6V. Look for `TiVo_S6V_Remote` during pairing. Other TiVo remotes and Pi models are unverified. You need a working CHaRM room, the Home Assistant MQTT integration, a shared broker and a Linux host with Bluetooth, systemd and udev. The installer uses Debian packages.
 
 > **Do not press the remote's Power button before checking protection.** Linux can treat it as a request to shut down the host. Keep both supplied udev rules installed.
@@ -93,7 +95,7 @@ Run `sudo charm-remote monitor` and tap **2**. Check for a button event, then us
 
 1. Check for live messages on `charm/bridge/+/remote/+/event` in Home Assistant. The discovery prefix is independent. Keep button events non-retained.
 2. In the CHaRM panel as an administrator, open **Physical remotes → Add remote**. Tap **2** on the new remote during the 20-second listening window. Choose its TV, name it and select **Save remote**.
-3. Test Guide, digits, OK and Volume Down. Hold OK for at least half a second and release to send a held Select. In the mapping editor, choose **OK (hold)** to customize it while leaving Select at its default.
+3. Test arrows, OK, TiVo and Volume Down. If you use Channels, also test Guide and digits. Hold OK for at least half a second and release to send a held Select. In the mapping editor, choose **OK (hold)** to customize it while leaving Select at its default.
 4. Once both inputs pass the power check, Power toggles the room. Unknown state sends Off. Choose **Room off** or **Ignore** if preferred.
 
 Repeat pairing and assignment for additional remotes. Configure MQTT once per host. Install each bridge independently so it generates its own bridge ID. Removing a CHaRM assignment preserves Bluetooth pairing.

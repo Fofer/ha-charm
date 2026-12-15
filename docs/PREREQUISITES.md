@@ -1,20 +1,14 @@
 # CHaRM prerequisites — installation checklist
 
-CHaRM is a **Home Assistant custom integration**, not a replacement for
-device integrations, the Channels DVR server, or the Channels client apps.
-Pair and test your television/streamer devices **in Home Assistant before**
-configuring CHaRM. The base TV remote does **not** require an Echo, Nabu Casa,
-ADB or the optional MQTT companion.
+Pair and test your playback device in Home Assistant first. Apple TV navigation and playback work without Channels DVR, Alexa, ADB or MQTT. New Android TV and Google TV rooms require an ADB launcher.
+
+For a physical TiVo remote, add the [Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge), the CHaRM physical remote preview, a Bluetooth Linux host, an MQTT broker and Home Assistant's MQTT integration.
 
 ## Base TV control — required
 
 1. **Home Assistant** with a functioning custom-integrations installation
    (tested against the HA Core 2026.11 family). Make a backup before installing.
-2. A working **Channels DVR** setup and the **Channels app already installed
-   and usable** on each supported Apple TV or Android TV/Google TV streamer
-   or smart television you want to control. CHaRM does not set up your DVR,
-   or install its clients. CHaRM can retrieve the lineup from a reachable configured DVR server.
-3. The **appropriate Home Assistant playback-device integration**, already
+2. The **appropriate Home Assistant playback-device integration**, already
    paired and exposing a working media player **and remote**:
    - [Apple TV](https://www.home-assistant.io/integrations/apple_tv/) for
      tvOS clients, with its `media_player.*` and `remote.*`.
@@ -30,10 +24,11 @@ ADB or the optional MQTT companion.
      for volume where applicable. These are required only if you want
      CHaRM to control those separate devices. The TV's network and
      standby/HDMI-CEC behavior vary by model.
-4. A stable network path between Home Assistant and each device. On Android
-   TV/Google TV, CHaRM also uses the **Channels client-local HTTP API
-   (TCP port 57000)** on the box or TV running Channels. Enter that
-   *client's* private IP, not the DVR server IP.
+3. A stable network path between Home Assistant and each device.
+
+## Optional Channels DVR features
+
+For Guide, Watch LIVE and numeric tuning, set up a Channels DVR server and install the Channels app on the players you use for live TV. CHaRM can retrieve your lineup from the server. For Channels on Android TV or Google TV, enter the player's LAN IP for the client API on TCP port 57000. Keep the DVR server address separate.
 
 **Important:** A Google Cast/Chromecast `media_player` does **not** replace
 the Android TV Remote `media_player`. A Chromecast **with Google TV** can
@@ -116,7 +111,7 @@ should never need your spoken command transcripts or Alexa passwords.
 The independent [Channels Android MQTT companion](ANDROID_COMPANION.md)
 can enhance sidebar now-playing information and provide device monitoring.
 It is **not required** for tuning, power, Apple TV, Android TV, or Alexa scenes.
-An existing MQTT broker is needed only if you choose that companion.
+The companion and Remote Bridge can share an MQTT broker.
 
 ## Quick verification before CHaRM setup
 
@@ -124,7 +119,7 @@ In Home Assistant's **Developer Tools → States**, confirm the streamer
 `media_player.*`, normal `remote.*`, optional TV/receiver entities, and
 (if you use Alexa voice) each Echo's `event.*_voice_event` all exist.
 For ADB, confirm the separate Android Debug Bridge entity is authorized,
-then verify it can open the installed Channels package. Test each room's
+then verify it can open an installed app. Test each room's
 power and remote keys directly before asking CHaRM to combine them.
 
-Continue with [CHaRM alpha installation](ALPHA_INSTALL.md).
+Continue with [CHaRM installation](ALPHA_INSTALL.md).
