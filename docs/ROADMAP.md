@@ -1,5 +1,22 @@
 # CHaRM roadmap
 
+## TiVo remote shortcut ideas
+
+**Available in the physical remote preview.** Select a known TiVo S6V button by name and choose an action or room favorite from its dropdown. The TiVo logo defaults to Home on Apple TV and Guide opens the Channels guide. **Learn button** identifies an unfamiliar physical key. It cannot record what you do inside an Apple TV app.
+
+**Possible future feature — provider guide shortcuts.** Imagine keeping the TiVo button set to Apple TV Home and choosing DIRECTV Guide for the Guide button. Someone in another room could choose Channels Guide on their remote. Each button would keep its assignment regardless of the app currently open.
+
+| Proposed dropdown choice on Apple TV | Availability |
+| --- | --- |
+| Channels Guide | Available today with Channels |
+| DIRECTV Guide | Unverified idea |
+| Xfinity Stream Guide | Unverified idea |
+| YouTube TV Live tab | Unverified idea |
+
+The goal is to ship tested shortcuts in the dropdown so households can pick one without finding a deep link or recording navigation steps. Opening a station and opening a guide are different actions. Before adding a provider, verify that its app can reliably open the requested screen from both the Apple TV Home Screen and active playback. These ideas have no scheduled release.
+
+---
+
 ## Alpha candidate — v0.2.0a17
 
 **Status:** Implemented and being prepared for an invited independent-household tester; not yet a public Marketplace release.
