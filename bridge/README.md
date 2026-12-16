@@ -52,6 +52,8 @@ sudo systemctl restart bluetooth
 
 ### Check Bluetooth power
 
+On our fresh Zero 2 W, `bluetooth.service` was active while `rfkill list bluetooth` showed `Soft blocked: yes` and `Hard blocked: no`. The block below clears that software block with `sudo rfkill unblock bluetooth`. Let it finish. Check the **second** `rfkill` reading for `Soft blocked: no` and confirm `Powered: yes` before pairing.
+
 If the installer succeeded and you saw `Failed to set power on: org.bluez.Error.Failed`, start here. There is no need to reinstall. A running bridge does not establish that the Bluetooth radio is ready.
 
 ```bash
