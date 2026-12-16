@@ -150,6 +150,30 @@ For a known address, substitute its actual value for the example and skip the pi
 sudo charm-remote pair AA:BB:CC:DD:EE:FF
 ```
 
+### If the pairing agent times out
+
+A timeout after the address appears can leave a Bluetooth bond even if the bridge has yet to register the remote. Check before erasing anything. Replace the example address with the new remote's address.
+
+```bash
+bluetoothctl info AA:BB:CC:DD:EE:FF
+sudo charm-remote status
+```
+
+- If already paired, tap **2** and use `sudo charm-remote pair AA:BB:CC:DD:EE:FF` to reuse the bond if the bridge has not registered it.
+- Otherwise, keep the remote close to the Pi. Leave nearby DVRs out of their pairing screens. Hold **TiVo + Back** until the light turns red, then release. Run the same address-specific command as soon as amber starts flashing. This avoids waiting at the picker during the roughly 30-second pairing window. The bridge must still discover the remote.
+- If the attempt times out again, check `sudo journalctl -u bluetooth --since "3 minutes ago" --no-pager` before resetting anything. A visible address alone does not prove a live connection.
+
+#### Optional global reset for a reused TiVo VOX remote
+
+Only reset a remote you intend to clear. This erases pairing, TV and receiver codes and programmed buttons. Because the sequence uses Power, first make sure this remote is disconnected from every Linux host. If you need to forget an old Pi bond, verify the target address, take a battery out, and run `bluetoothctl remove AA:BB:CC:DD:EE:FF` on that Pi only. Confirm the old host can no longer receive key presses before reinstalling the battery. Leave other remotes alone.
+
+1. Cover the infrared emitter and point away from equipment.
+2. Hold **TiVo + TV Power** until the indicator lights red, then release.
+3. Press **Thumbs Down** three times, then **Enter** (bottom right). Watch for three red flashes.
+4. Follow the pairing steps again. Reprogram TV and receiver codes if needed.
+
+See [TiVo's pairing and global reset instructions](https://tivoidp.tivo.com/tivoCommunitySupport/articles/Knowledge/TiVo-Remotes-RF-Pairing-Instructions). These steps apply to the full-size VOX remote discussed here.
+
 ### 2. Verify protection and capture
 
 ```sh
