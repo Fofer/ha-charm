@@ -10,7 +10,7 @@ Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM
 
 ## Raspberry Pi Zero 2 W quick start
 
-**Testing in progress.** The bridge service started on a Zero 2 W. Bluetooth power and end-to-end button delivery are still under test. The Pi 5 remains the tested setup.
+**Testing in progress.** On a Zero 2 W, the bridge service started and Bluetooth powered on after clearing the software block and restarting Bluetooth with `ExchangeMTU = 64`. Pairing and end-to-end button delivery are still under test. The Pi 5 remains the tested setup.
 
 Use this path for a fresh Pi. If you already have a working Linux host, skip to [Install the bridge](#install-the-bridge). For another room, reuse your Home Assistant instance, MQTT broker and CHaRM installation. Each Pi needs its own hostname and bridge ID. Leave the existing bridge and remotes alone. The optional Android monitoring helper can stay on one host for the household.
 
