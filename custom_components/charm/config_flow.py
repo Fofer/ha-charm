@@ -13,6 +13,9 @@ from homeassistant.util import slugify
 
 from .const import (
     CONF_AUDIO_ENTITY,
+    CONF_VOLUME_BATCH,
+    CONF_VOLUME_STEP,
+    CONF_VOLUME_LIMIT,
     CONF_ANDROID_ADB_MEDIA,
     CONF_ADB_NAVIGATION,
     CONF_ALEXA_SCENES,
@@ -101,7 +104,7 @@ def _apply_quick_favorite(user_input: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
-ROOM_FORM_SECTIONS = {"room_identity":["name","room_icon"],"physical_tv":["tv_entity","power_mode","unavailable_is_off","tv_source","tv_wake_via_streamer_cec"],"streaming_device":["streamer_type","streamer_device","remote_profile"],"streaming_overrides":["streamer_media","streamer_remote"],"android_control":["android_adb_media","adb_navigation"],"audio_equipment":["audio_entity"],"channels_client":["channels_ip","channels_app","channels_scheme","hdmi_settle_seconds","apple_post_tune_guard_seconds","default_channel"],"room_voice":["alexa_scenes","alexa_live_enabled","alexa_echo_events"],"room_favorites":["favorites_mode","favorites"]}
+ROOM_FORM_SECTIONS = {"room_identity":["name","room_icon"],"physical_tv":["tv_entity","power_mode","unavailable_is_off","tv_source","tv_wake_via_streamer_cec"],"streaming_device":["streamer_type","streamer_device","remote_profile"],"streaming_overrides":["streamer_media","streamer_remote"],"android_control":["android_adb_media","adb_navigation"],"audio_equipment":["audio_entity", CONF_VOLUME_BATCH, CONF_VOLUME_STEP, CONF_VOLUME_LIMIT],"channels_client":["channels_ip","channels_app","channels_scheme","hdmi_settle_seconds","apple_post_tune_guard_seconds","default_channel"],"room_voice":["alexa_scenes","alexa_live_enabled","alexa_echo_events"],"room_favorites":["favorites_mode","favorites"]}
 
 
 def _flatten_room_form(values):
@@ -210,6 +213,13 @@ def _schema(
     optional(CONF_AUDIO_ENTITY, selector.EntitySelector(
         selector.EntitySelectorConfig(domain="media_player")
     ))
+    required(CONF_VOLUME_BATCH, bool, False)
+    required(CONF_VOLUME_STEP, selector.NumberSelector(selector.NumberSelectorConfig(
+        min=0.5, max=3, step=0.5, mode=selector.NumberSelectorMode.BOX,
+    )), 1)
+    required(CONF_VOLUME_LIMIT, selector.NumberSelector(selector.NumberSelectorConfig(
+        min=1, max=100, step=1, mode=selector.NumberSelectorMode.BOX,
+    )), 50)
     optional(CONF_ANDROID_ADB_MEDIA, selector.EntitySelector(
         selector.EntitySelectorConfig(domain=["remote", "media_player"], integration="androidtv")
     ))
@@ -422,6 +432,8 @@ def _inherited_favorites(entries: list[Any]) -> str:
 
 def _validate(data: dict[str, Any]) -> dict[str, str]:
     """Validation is per room and does not require other rooms online."""
+    if data.get(CONF_VOLUME_BATCH) and not data.get(CONF_AUDIO_ENTITY):
+        return {"base": "volume_receiver_required"}
     if not data.get(CONF_STREAMER_MEDIA) or not data.get(CONF_STREAMER_REMOTE):
         return {"base": "streamer_entities_required"}
     if data.get(CONF_ALEXA_LIVE_ENABLED) and not data.get(CONF_ALEXA_ECHO_EVENTS):

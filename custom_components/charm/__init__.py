@@ -44,6 +44,7 @@ from .favorites import normalize_channel
 from .household import is_household_entry
 from .keymaps import KEYS
 from .room import CharmRoom
+from .physical import setup_remotes
 
 PANEL_VERSION = json.loads((Path(__file__).parent / "manifest.json").read_text())["version"]
 from .websocket import ws_rooms, ws_editor, ws_save_favorites, ws_voice_channel, ws_client_mapping, ws_display_preferences, ws_household_preferences
@@ -182,6 +183,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         DOMAIN, "legacy_voice", legacy_voice_handler,
         schema=SCHEMA_LEGACY_VOICE,
     )
+    await setup_remotes(hass)
     await _register_panel(hass)
     return True
 
@@ -320,6 +322,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         room = data["rooms"].pop(slugify(str(entry.data[CONF_NAME])), None)
         if room is not None:
             room.cancel_sleep_timer()
+            room.cancel_volume_batch()
+            data["physical"].unload(room)
         manager = data.get("alexa_scene_manager")
         if manager is not None and manager.entry_id == entry.entry_id:
             # The scene platform was unloaded with its publishing entry.

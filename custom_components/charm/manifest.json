@@ -1,7 +1,7 @@
 {
   "domain": "charm",
   "name": "CHaRM",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "documentation": "https://github.com/srhunt-cyber/ha-charm",
   "issue_tracker": "https://github.com/srhunt-cyber/ha-charm/issues",
   "codeowners": [
@@ -15,6 +15,7 @@
     "websocket_api",
     "scene"
   ],
+  "after_dependencies": ["mqtt"],
   "requirements": [],
   "integration_type": "hub",
   "iot_class": "local_push"

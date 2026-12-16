@@ -2,7 +2,7 @@
 
 <img src="charm-logo.png" alt="CHaRM logo" width="116" align="right">
 
-**CHaRM (Channels Home Automation Remote Manager)** brings Apple TV, Android TV and Google TV together in one Home Assistant dashboard. **Channels DVR is optional.** Configure each room once, then use the same setup from your phone, Alexa, Home Assistant automations or a [TiVo remote](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr) in the physical remote preview.
+**CHaRM (Channels Home Automation Remote Manager)** brings Apple TV, Android TV and Google TV together in one Home Assistant dashboard. **Channels DVR is optional.** Configure each room once, then use the same setup from your phone, Alexa, Home Assistant automations or a [TiVo remote](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr).
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
@@ -21,7 +21,7 @@ I could wire that together in Home Assistant with scripts, scenes, automations a
 | Home Assistant dashboard | See which TVs are on and what's playing where the devices report it. Pick a room to change channels, adjust the receiver or set a sleep timer. |
 | Room-aware Alexa | Map each Echo to a TV. A routine like “watch ESPN” uses the room where you asked. |
 | Home Assistant automations | Use CHaRM actions to tune a channel, start playback or turn off a room from an existing automation. |
-| TiVo peanut remote (preview) | Assign a remote to one TV. Its buttons stay with that room even when someone uses the dashboard to control another TV. |
+| TiVo peanut remote | Assign a remote to one TV. Its buttons stay with that room even when someone uses the dashboard to control another TV. |
 
 A favorite can tune Channels DVR or open a station in DIRECTV or Xfinity Stream. On Apple TV, you can also save a YouTube video as a favorite. Each provider needs its own signed-in app and subscription where required.
 
@@ -43,16 +43,60 @@ I missed the feel of the full-size TiVo peanut remote when I switched to Apple T
 
 **Using Channels on Apple TV 4K?** Highlight a channel in Guide or On Now, hold OK for half a second and release. Look for **Watch → Multiview** if the app offers it.
 
-**Field test:** The remote has been stable in my media room with a Raspberry Pi 5, Apple TV and a separate Denon receiver. Physical remote support is still in preview.
+**Field test:** The remote has been stable in my media room with a Raspberry Pi 5, Apple TV and a separate Denon receiver.
 
 **Which version do I need?**
 
 - **[Stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest)** for dashboard, favorites, Alexa and automation control. No Bluetooth bridge or MQTT required for these features.
-- **[CHaRM v0.3.0a5 prerelease](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5)** plus **[Remote Bridge 0.1.4](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the S6V. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
+- **[CHaRM v0.3.0](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0)** plus **[Remote Bridge 0.1.4](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the S6V. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
 
 Start with [one working room](#install-with-hacs), then follow the [bridge installation and pairing guide](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). **Verify the Linux power guard before pressing Power.** The full-size S6V has also controlled a family room Apple TV through a [Raspberry Pi Zero 2 W on Wi-Fi](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge#raspberry-pi-zero-2-w-quick-start). The smaller TiVo Stream 4K remote remains unverified.
 
-## CHaRM v0.2.1
+## Optional receiver volume batching
+
+In Home Assistant, configure the CHaRM room and open **4. Audio equipment / volume**. Choose a receiver with current volume feedback and support for `media_player.volume_set`. Enable **Bundle rapid volume taps**, set the step in percentage points (default 1), and choose a limit (default 50). Leave the switch off for native volume commands. Settings apply per room to the panel, bridge and other CHaRM volume actions.
+
+Quick taps within 80 ms combine. Further taps continue from the last requested target while receiver feedback catches up. For example, at step 1, ten Down taps from 42 target 32 if feedback keeps up. CHaRM keeps only one pending batch, drops it after 350 ms without new taps and limits the target to five points ahead of the reported level. If a target still lacks confirmation after 800 ms, increases pause and Down can use a native decrease. Use whole steps for receivers that round volume commands.
+
+Changing the reported source or mute state invalidates pending taps. CHaRM also cancels pending taps when muting, unloading the room or turning it off. Only reported changes can be detected. The configured ceiling limits increases in this mode only. It cannot limit other controllers. Start at a comfortable level, test Down first and disable batching if feedback is unreliable.
+
+For physical volume holds use [Remote Bridge 0.1.4](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). The bridge checks key state locally, starts repeating after 400 ms, speeds up after two seconds and stops after 3.5 seconds even if held. Release and press again to continue. Repeats are skipped when the remote is busy. A command already sent can still complete after release.
+
+## Physical remotes (v0.3.0)
+
+The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge) handles Bluetooth and Linux input. CHaRM handles TV assignment and actions. Existing rooms and Alexa scenes need no changes. You can run several bridges with distinct bridge IDs and assign multiple remotes to one TV.
+
+1. Pair the TiVo S6V on the Linux host using the bridge instructions. On a fresh install, the bridge configures Bluetooth. Check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Keep off Power until protection is verified for both key devices.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
+2. Connect Home Assistant and the bridge to the same trusted MQTT broker. Check for live button events on `charm/bridge/+/remote/+/event`. The HA discovery prefix can stay unchanged. Restrict publishing to trusted bridges. Anyone who can publish matching messages can operate an assigned TV.
+3. Install the stable release, restart Home Assistant and reload the CHaRM panel. As an administrator, open the remote icon beside settings, select **Add remote** and tap **2** once on an unassigned remote within 20 seconds. Choose a television and give the remote a name.
+4. Select **Save remote**. Existing assignments also inherit the S6V defaults. The four vendor keys (TiVo, Live TV and both thumbs) require [bridge 0.1.2 or later](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). No pairing or learning is needed again for an assigned remote.
+5. Select a named button to override its default, or use **Learn button** for an unknown key. **Default** restores the built-in mapping. **Copy shortcuts from** appears after selecting a TV if another remote has overrides. It adds only missing overrides and skips favorites unavailable on the destination TV. Review and save. Each copy remains independent. **Unassign remote** preserves Bluetooth pairing.
+
+| Buttons | Default behavior |
+| --- | --- |
+| Arrows, Select, Back | Navigate the assigned streamer independently of the room selected on the phone |
+| Play and Pause | Separate playback commands |
+| Rewind and Fast Forward | Seek in active Channels with a known client IP. Otherwise use the streamer skip commands |
+| Replay and Advance | Chapter skip in active Channels with a known client IP. Otherwise use the streamer skip commands |
+| Guide | Open the room's Channels guide |
+| Channel up and down | Send the streamer channel keys where supported |
+| Volume and Mute | Use the room audio target |
+| Digits | Tune after 1.5 seconds or press Select immediately. Back cancels pending digits. On Apple TV and Android TV, 7 tunes 7.1 unless 7 exists in the cached Channels lineup or room favorites. This works for 2–69. For 7.2 assign a spare button to **Channel decimal point** or use **Dot** on the dashboard keypad. The dashboard waits 3 seconds for short numbers. Use Tune LIVE for longer or explicit decimal entries |
+| TiVo / Live TV | TV / Home on the streamer / Watch live TV using the last or default channel |
+| Exit / Clear / Enter (Last) | Back / cancel pending digits / confirm pending digits. Enter is idle without digits |
+| Skip | Advance, using the same action as the dedicated Next button |
+| Thumbs Up, Thumbs Down, Netflix, Info, colors and unidentified keys | Unassigned until customized |
+| Power | Toggle assigned room. Unknown state sends Off. Choose Room off, Room on or Ignore for a fixed behavior. Repeats and duplicate presses within 1.5 seconds are ignored |
+| OK (hold) | Hold Select for at least 500 ms and release for a native held Select. Customize OK (hold) separately with Select left at default. Pending digits confirm immediately |
+| Record | Reserved and ignored |
+
+The web direction pad also supports holding Select with a mouse or touch. In Channels on Apple TV 4K, highlight a channel in Guide or On Now, hold OK and release, then choose Watch → Multiview. App menus vary. Apple TV and Android TV Remote receive a single held command. ADB navigation uses a long DPAD_CENTER press. Sony Bravia direct navigation requires an ADB launcher for holds. A missing release never fires a delayed OK. Physical holds longer than ten seconds are discarded.
+
+Before using Power, run `sudo charm-remote status` on the bridge with the remote connected. If any guard is unverified or logind has an open handle, use the on-screen Off button until the input rules are fixed. Keep the Linux guard installed.
+
+Only assigned remotes control a room. Learning consumes the matching press. Retained events are ignored. Releases end repeat tracking. Only arrows and volume repeat. Each remote has its own number buffer. If setup times out, check live MQTT events before pairing again. If you close a listening dialog, allow the 20-second listening window to expire before retrying.
+
+## Earlier changes in v0.2.1
 
 The phone remote now shares each TV's sleep timer with Alexa. After updating
 in HACS, restart Home Assistant and reopen the CHaRM panel.
@@ -104,7 +148,7 @@ CHaRM is available as a **custom HACS repository**; it is not yet listed in the 
 
 1. Open HACS in Home Assistant. Use the button above or select the three-dot menu → **Custom repositories**.
 2. Add `https://github.com/srhunt-cyber/ha-charm` with category **Integration**.
-3. Find CHaRM and download the [latest stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest). For physical remotes, enable prereleases in the version picker and select **v0.3.0a5** instead.
+3. Find CHaRM and download the [latest stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest).
 4. Restart Home Assistant Core.
 5. Go to **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** first, then add each television as a separate room.
 6. Open CHaRM in the sidebar. Use the **settings gear** to choose display preferences and favorites. Configure the DVR address and client mapping only if using Channels. Alexa is optional.

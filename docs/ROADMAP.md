@@ -2,7 +2,7 @@
 
 ## TiVo remote shortcut ideas
 
-**Available in the physical remote preview.** Select a known TiVo S6V button by name and choose an action or room favorite from its dropdown. The TiVo logo defaults to Home on Apple TV and Guide opens the Channels guide. **Learn button** identifies an unfamiliar physical key. It cannot record what you do inside an Apple TV app.
+**Available in CHaRM 0.3.0.** Select a known TiVo S6V button by name and choose an action or room favorite from its dropdown. The TiVo logo defaults to Home on Apple TV and Guide opens the Channels guide. **Learn button** identifies an unfamiliar physical key. It cannot record what you do inside an Apple TV app.
 
 **Possible future feature — provider guide shortcuts.** Imagine keeping the TiVo button set to Apple TV Home and choosing DIRECTV Guide for the Guide button. Someone in another room could choose Channels Guide on their remote. Each button would keep its assignment regardless of the app currently open.
 

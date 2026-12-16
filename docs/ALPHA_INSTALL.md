@@ -18,7 +18,7 @@ Start with one room. Back up Home Assistant and pair your streamer, TV and recei
 ## 2. Install the integration
 
 1. Reserve stable device IPs and verify existing HA device integrations using the [prerequisite checklist](PREREQUISITES.md).
-2. Install through HACS: add `https://github.com/srhunt-cyber/ha-charm` as a custom **Integration** repository, download the latest stable release for dashboard control or [v0.3.0a5](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5) for the [TiVo Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge), and restart Home Assistant Core. See the [README](../README.md#install-with-hacs) for the one-click link.
+2. Install through HACS: add `https://github.com/srhunt-cyber/ha-charm` as a custom **Integration** repository, download the latest stable release, and restart Home Assistant Core. See the [README](../README.md#install-with-hacs) for the one-click link.
 3. Alternatively, download the published release and copy the entire `custom_components/charm/` folder to `/config/custom_components/charm/`, then restart Core.
 4. Open **Settings → Devices & services → Add integration → CHaRM**. Choose **Household settings** first; create it once.
 5. Add each television using **Add television**. Start with one room and verify its controls.

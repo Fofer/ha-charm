@@ -7,6 +7,7 @@ import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -15,6 +16,9 @@ from .android_package import normalize_android_package
 from .channels import CHANNELS_APP_IDS, ChannelsClient
 from .const import (
     CONF_AUDIO_ENTITY,
+    CONF_VOLUME_BATCH,
+    CONF_VOLUME_STEP,
+    CONF_VOLUME_LIMIT,
     CONF_ANDROID_ADB_MEDIA,
     CONF_ADB_NAVIGATION,
     CONF_ALEXA_ECHO_EVENTS,
@@ -65,6 +69,10 @@ class CharmRoom:
         self.inferred_on: bool | None = None
         self._listeners: list[Callable[[], None]] = []
         self._sleep_timer: asyncio.TimerHandle | None = None
+        self._volume_lock = asyncio.Lock()
+        self._volume_generation = 0
+        self._volume_batch = None
+        self._volume_sent = None
         self._tune_lock = asyncio.Lock()
         # Last-request-wins: cancel the previous in-flight playback monitor
         # before issuing another channel link to the same room.
@@ -142,11 +150,27 @@ class CharmRoom:
             self.observed, self.inferred_on,
         )
 
-    def as_dict(self) -> dict[str, Any]:
+    def dvr_channels(self):
         data = self.hass.data.get("charm", {})
         catalog = data.get("dvr_catalog")
         host = (data.get("household") or {}).get("dvr_host", "")
-        channels = (catalog.for_host(host).get("channels", []) if catalog else [])
+        return catalog.for_host(host).get("channels", []) if catalog else []
+
+    def exact_keypad_numbers(self, channels=None, favorites=None):
+        """Short whole channels that take precedence over the .1 shortcut."""
+        if channels is None:
+            channels = self.dvr_channels()
+        if favorites is None:
+            favorites = self.favorites
+        return sorted({
+            str(row["number"])
+            for rows in (channels, favorites) for row in rows
+            if len(str(row["number"])) <= 2 and str(row["number"]).isdigit()
+        })
+
+    def as_dict(self) -> dict[str, Any]:
+        data = self.hass.data.get("charm", {})
+        channels = self.dvr_channels()
         directv = catalog_for_settings(data.get("household") or {}, channels)
         xfinity = xfinity_catalog(data.get("household") or {}, channels)
         logos = {item["number"]: item["logo"] for item in [*channels, *directv, *xfinity] if item.get("logo")}
@@ -155,6 +179,7 @@ class CharmRoom:
                      for fav in self.favorites]
         return {
             "id": self.room_id,
+            "exact_keypad_numbers": self.exact_keypad_numbers(channels, favorites),
             "sleep_remaining": (
                 max(0, self._sleep_timer.when() - self.hass.loop.time())
                 if self._sleep_timer is not None else 0
@@ -345,6 +370,7 @@ class CharmRoom:
         self._sleep_timer = handle
 
     async def async_power_off(self) -> None:
+        self.cancel_volume_batch()
         self.cancel_sleep_timer()
         await self._interrupt_apple_tune()
         if self.is_integrated:
@@ -371,6 +397,7 @@ class CharmRoom:
             "down": 20,     # KEYCODE_DPAD_DOWN
             "left": 21,     # KEYCODE_DPAD_LEFT
             "right": 22,    # KEYCODE_DPAD_RIGHT
+            "select_hold": 23,
             "select": 23,   # KEYCODE_DPAD_CENTER
             "back": 4,      # KEYCODE_BACK
             "home": 3,      # KEYCODE_HOME
@@ -382,7 +409,7 @@ class CharmRoom:
         if keycode is None:
             raise HomeAssistantError(f"No ADB navigation key for {key!r}")
         self.validate_adb_launcher(adb)
-        command = f"input keyevent {keycode}"
+        command = "input keyevent --longpress 23" if key == "select_hold" else f"input keyevent {keycode}"
         if adb.startswith("remote."):
             await self.call_required("remote", "send_command", adb, command=command)
         elif adb.startswith("media_player."):
@@ -459,11 +486,9 @@ class CharmRoom:
         except ValueError:
             return ""
 
-    async def async_channels_transport(self, key):
+    def active_channels_ip(self) -> str:
+        """Share the foreground check between transport and physical remotes."""
         from .channels import apple_channels_active
-        from .favorites import channels_url
-        from homeassistant.helpers.aiohttp_client import async_get_clientsession
-        from aiohttp import ClientTimeout
         ip = self.channels_control_ip()
         media = self.hass.states.get(self.config[CONF_STREAMER_MEDIA])
         remote = self.hass.states.get(self.config[CONF_STREAMER_REMOTE])
@@ -472,7 +497,14 @@ class CharmRoom:
         active = apple_channels_active(attrs)
         if self.streamer_type != STREAMER_APPLE and foreground:
             active = foreground in CHANNELS_APP_IDS or foreground == self.config.get("channels_app") or foreground.casefold() in ("channels", "channels beta")
-        if not ip or self.is_on is not True or not active:
+        return ip if ip and self.is_on is True and active else ""
+
+    async def async_channels_transport(self, key):
+        from .favorites import channels_url
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+        from aiohttp import ClientTimeout
+        ip = self.active_channels_ip()
+        if not ip:
             raise HomeAssistantError("Open Channels on this television and configure its local client IP or DVR mapping.")
         endpoint = {"seek_backward": "seek_backward", "seek_forward": "seek_forward",
                     "chapter_backward": "skip_backward", "chapter_forward": "skip_forward",
@@ -522,16 +554,22 @@ class CharmRoom:
             await self._async_send_adb_navigation(key, adb)
             return
 
+        hold = key == "select_hold"
+        if hold and self.is_integrated and self.remote_profile == REMOTE_BRAVIA:
+            if adb:
+                await self._async_send_adb_navigation(key, adb)
+                return
+            raise HomeAssistantError("Holding OK on Bravia requires an ADB launcher.")
         command = translate(
             REMOTE_BRAVIA
             if self.is_integrated and self.remote_profile == REMOTE_BRAVIA
             else self.streamer_type,
-            key,
+            "select" if hold else key,
         )
         try:
             await self.call_required(
                 "remote", "send_command", self.config[CONF_STREAMER_REMOTE],
-                command=command,
+                command=command, **({"hold_secs": 1} if hold else {}),
             )
         except HomeAssistantError as original_error:
             if not (
@@ -553,7 +591,109 @@ class CharmRoom:
                 ) from adb_error
             self._remember_adb_navigation()
 
-    async def async_volume(self, operation: str) -> None:
+    def cancel_volume_batch(self) -> None:
+        """Invalidate unsent taps, including a batch waiting for the service lock."""
+        self._volume_generation += 1
+        self._volume_batch = None
+        self._volume_sent = None
+
+    def _volume_reading(self, entity):
+        state = self.hass.states.get(entity)
+        if state is None or state.state in ("off", "standby", "unknown", "unavailable"):
+            raise HomeAssistantError("Receiver is off or unavailable")
+        attrs = state.attributes
+        level = attrs.get("volume_level")
+        if (not isinstance(level, (int, float)) or isinstance(level, bool)
+                or not 0 <= level <= 1
+                or not (attrs.get("supported_features", 0) & MediaPlayerEntityFeature.VOLUME_SET)):
+            raise HomeAssistantError("Absolute volume needs volume feedback and volume_set support")
+        return (entity, attrs.get("source"), attrs.get("is_volume_muted")), level
+
+    def volume_context(self):
+        """Keep a held key on the input where it started."""
+        entity = self.config.get(CONF_AUDIO_ENTITY)
+        if not entity:
+            return None
+        state = self.hass.states.get(entity)
+        if state is None:
+            return None
+        return (entity, state.attributes.get("source"), state.attributes.get("is_volume_muted"),
+                state.state in ("off", "standby", "unknown", "unavailable"), self._volume_generation)
+
+    async def _volume_tap(self, entity, direction):
+        context, level = self._volume_reading(entity)
+        batch = self._volume_batch
+        if batch and batch["context"] != context:
+            self.cancel_volume_batch()
+            batch = None
+        if not batch:
+            batch = {"context": context, "base": level, "delta": 0,
+                     "generation": self._volume_generation}
+            self._volume_batch = batch
+            batch["task"] = self.hass.async_create_task(
+                self._flush_volume(batch), "CHaRM volume taps"
+            )
+        batch["delta"] += direction
+        batch["last"] = self.hass.loop.time()
+        await asyncio.shield(batch["task"])
+
+    async def _flush_volume(self, batch):
+        # Merge very close taps. While HA is busy keep just one pending batch.
+        await asyncio.sleep(0.08)
+        async with self._volume_lock:
+            if self._volume_batch is not batch:
+                return
+            self._volume_batch = None
+            if batch["delta"] and self.hass.loop.time() - batch["last"] < 0.35:
+                await self._send_volume(batch)
+
+    async def _send_volume(self, batch):
+        """Follow an active burst without waiting for each state echo."""
+        entity = batch["context"][0]
+        context, level = self._volume_reading(entity)
+        if context != batch["context"]:
+            self._volume_sent = None
+            return
+        now = self.hass.loop.time()
+        level = round(level, 5)
+        sent = self._volume_sent
+        path = [level]
+        if sent and sent[0] == context and level in sent[1]:
+            # Trim confirmed points. Never keep extrapolating from stale data.
+            path = sent[1][sent[1].index(level):]
+            if len(path) > 1 and now - sent[2] > 0.8:
+                # Never turn a stale Down tap into a louder absolute target.
+                if batch["delta"] < 0:
+                    await self.call_required("media_player", "volume_down", entity)
+                return
+        elif level != round(batch["base"], 5):
+            # An external change during this batch takes priority.
+            self._volume_sent = None
+            return
+        step = float(self.config.get(CONF_VOLUME_STEP, 1)) / 100
+        limit = float(self.config.get(CONF_VOLUME_LIMIT, 50)) / 100
+        if not 0.005 <= step <= 0.03 or not 0.01 <= limit <= 1:
+            raise HomeAssistantError("Check the room volume step and limit")
+        delta = batch["delta"]
+        base = path[-1]
+        # A Down command must never raise the reported level, or vice versa.
+        if (base - level) * delta < 0:
+            base = level
+            path = [level]
+        low = max(0, level - 0.05)
+        high = min(max(level, limit), level + 0.05)
+        target = round(max(low, min(high, base + delta * step)), 5)
+        if target == base:
+            return
+        try:
+            await self.call_required("media_player", "volume_set", entity, volume_level=target)
+        except Exception:
+            self.cancel_volume_batch()
+            raise
+        if batch["generation"] == self._volume_generation:
+            self._volume_sent = (context, path + [target], now)
+
+    async def async_volume(self, operation: str, *, repeat: bool = False) -> None:
         entity = (
             self.config.get(CONF_AUDIO_ENTITY)
             or (
@@ -566,13 +706,26 @@ class CharmRoom:
         if not entity.startswith("media_player."):
             raise HomeAssistantError("Select a media_player entity for room audio")
         if operation == "mute":
+            self.cancel_volume_batch()
             state = self.hass.states.get(entity)
             muted = bool(state.attributes.get("is_volume_muted", False)) if state else False
             await self.call_required(
                 "media_player", "volume_mute", entity, is_volume_muted=not muted,
             )
         elif operation in ("volume_up", "volume_down"):
-            await self.call_required("media_player", operation, entity)
+            if self.config.get(CONF_VOLUME_BATCH) and self.config.get(CONF_AUDIO_ENTITY):
+                direction = 1 if operation == "volume_up" else -1
+                if not repeat:
+                    await self._volume_tap(entity, direction)
+                elif not self._volume_lock.locked() and self._volume_batch is None:
+                    # Repeats are disposable. Never queue a repeat behind a tap.
+                    async with self._volume_lock:
+                        context, level = self._volume_reading(entity)
+                        await self._send_volume({"context": context, "base": level,
+                                                 "delta": direction,
+                                                 "generation": self._volume_generation})
+            else:
+                await self.call_required("media_player", operation, entity)
         else:
             raise HomeAssistantError("Invalid volume action")
 

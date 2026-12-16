@@ -23,7 +23,7 @@ Use this path for a fresh Pi. If you already have a working Linux host, skip to 
 
 ## Install the bridge
 
-Start with a working CHaRM room. The [physical remote preview](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5) adds **Physical remotes** to the CHaRM panel. Test the room from your phone first.
+Start with a working CHaRM room. [CHaRM 0.3.0](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0) adds **Physical remotes** to the CHaRM panel. Test the room from your phone first.
 
 On a fresh Pi, leave the remote unpaired until setup completes. On a shared host, let other users know that Bluetooth may briefly disconnect. Remove one battery from any S6V already connected to this host and wait for disconnect before a full install. For a working bridge, use [Upgrade](#upgrade) instead.
 
@@ -234,7 +234,7 @@ The bridge sends the button names below. CHaRM supplies the defaults. Arrows and
 
 - **Connected but no keys** — Verify the active GATT MTU is 64, reconnect and check the two captured input nodes. A Bluetooth bond alone does not establish button delivery.
 - **TiVo, Live TV or thumbs missing** — Check for a captured vendor device in the log and verify both supplied rules are installed.
-- **No response in CHaRM** — Check the broker connection, assigned room and prerelease version. End any active learning session.
+- **No response in CHaRM** — Check the broker connection, assigned room and installed version. End any active learning session.
 - **Power warning** — Stop testing Power. Disconnect the remote, verify both udev rules and reconnect. Avoid granting access to unrelated input devices.
 
 ### Power protection

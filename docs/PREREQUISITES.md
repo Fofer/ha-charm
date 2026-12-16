@@ -2,7 +2,7 @@
 
 Pair and test your playback device in Home Assistant first. Apple TV navigation and playback work without Channels DVR, Alexa, ADB or MQTT. New Android TV and Google TV rooms require an ADB launcher.
 
-For a physical TiVo remote, add the [Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge), the CHaRM physical remote preview, a Bluetooth Linux host, an MQTT broker and Home Assistant's MQTT integration.
+For a physical TiVo remote, add the [Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge), CHaRM 0.3.0 or later, a Bluetooth Linux host, an MQTT broker and Home Assistant's MQTT integration.
 
 ## Base TV control — required
 

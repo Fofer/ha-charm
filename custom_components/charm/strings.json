@@ -18,6 +18,9 @@
           "streamer_media": "Streaming device — playback/status (media_player)",
           "streamer_remote": "Streaming device — navigation commands (remote)",
           "tv_entity": "Physical television — power and status",
+          "volume_batch": "Bundle rapid volume taps",
+          "volume_step_percent": "Volume step (0–100 scale)",
+          "volume_limit_percent": "CHaRM volume limit (0–100 scale)",
           "audio_entity": "Soundbar / AV receiver — volume (optional)",
           "power_mode": "How should CHaRM determine TV power?",
           "unavailable_is_off": "Treat an unavailable TV entity as powered off",
@@ -56,6 +59,9 @@
           "adb_navigation": "ADB app launching is always used when configured, regardless of this switch. Leave this off for normal Apple TV / Android TV Remote navigation. Enable it only to send navigation keys through ADB instead. Your existing preference is preserved.",
           "alexa_scenes": "Optional one-per-household publisher for CHaRM scenes, including favorites across rooms. This does not automatically enable live voice tuning.",
           "alexa_echo_events": "Optional. Select Alexa Devices event.*_voice_event entities, not Echo media_player entities. Each Echo can control only one room.",
+          "volume_batch": "Optional. Select a receiver above that reports its volume and supports setting a level. Off keeps native volume commands.",
+          "volume_step_percent": "Points per tap when bundling is enabled. Start with 1.",
+          "volume_limit_percent": "Only limits CHaRM volume increases in bundled mode. Other apps and the receiver can exceed it.",
           "audio_entity": "Leave blank if TV volume commands control your speakers through HDMI-CEC. Otherwise select the soundbar or receiver media_player (e.g. Sonos). Test volume and mute after saving.",
           "power_mode": "Hybrid is recommended: trust observed TV power when known and otherwise remember the last CHaRM command. Observed never guesses; Inferred cannot detect physical remote changes.",
           "alexa_live_enabled": "Only enable after selecting an Echo voice event, then test voice routing before relying on it. Leave disabled while testing basic TV controls.",
@@ -125,9 +131,15 @@
             "name": "4. Audio equipment / volume",
             "description": "Select the equipment actually controlling speaker volume.",
             "data": {
+              "volume_batch": "Bundle rapid volume taps",
+              "volume_step_percent": "Volume step (0–100 scale)",
+              "volume_limit_percent": "CHaRM volume limit (0–100 scale)",
               "audio_entity": "Soundbar / AV receiver — volume (optional)"
             },
             "data_description": {
+              "volume_batch": "Optional. Select a receiver above that reports its volume and supports setting a level. Off keeps native volume commands.",
+              "volume_step_percent": "Points per tap when bundling is enabled. Start with 1.",
+              "volume_limit_percent": "Only limits CHaRM volume increases in bundled mode. Other apps and the receiver can exceed it.",
               "audio_entity": "Leave blank if TV volume commands control your speakers through HDMI-CEC. Otherwise select the soundbar or receiver media_player (e.g. Sonos). Test volume and mute after saving."
             }
           },
@@ -273,6 +285,7 @@
       "alexa_echo_duplicate_selection": "The same Echo was selected more than once. Remove the duplicate selection.",
       "alexa_live_needs_echo": "Assign at least one Echo voice-event entity before enabling live Alexa control.",
       "cec_wake_needs_external_tv": "CEC cold wake requires an external Android TV streaming box and a separate physical TV entity.",
+      "volume_receiver_required": "Select an audio receiver to bundle volume taps.",
       "invalid_quick_favorite": "Quick add needs both a station name and a valid, unused channel number. Check for duplicates in the Favorites list.",
       "invalid_household": "Invalid household favorites or room ordering. Use valid Name|number favorites.",
       "invalid_interface_mode": "Select Auto, Single, or Nested.",
@@ -294,6 +307,9 @@
           "streamer_media": "Streaming device — playback/status (media_player)",
           "streamer_remote": "Streaming device — navigation commands (remote)",
           "tv_entity": "Physical television — power and status",
+          "volume_batch": "Bundle rapid volume taps",
+          "volume_step_percent": "Volume step (0–100 scale)",
+          "volume_limit_percent": "CHaRM volume limit (0–100 scale)",
           "audio_entity": "Soundbar / AV receiver — volume (optional)",
           "power_mode": "How should CHaRM determine TV power?",
           "unavailable_is_off": "Treat an unavailable TV entity as powered off",
@@ -324,6 +340,9 @@
           "streamer_media": "Select the media_player entity belonging to the device where Channels runs. For an Android/Google TV box, choose its Android TV Remote media_player, NOT a separate Google Cast/Chromecast entity. For Apple TV, choose its Apple TV media_player; do not select the TV or AVR.",
           "streamer_remote": "Select the normal remote.* entity for the same streaming device as above. Android TV Remote, Apple TV or a compatible Sony Bravia TV remote supplies navigation. Do not select an Android Debug Bridge remote here.",
           "tv_entity": "Optional for a separate streaming box or Apple TV: choose the physical television's media_player (preferred) or remote entity. Leave blank if HDMI-CEC handles power. For a smart TV with built-in Channels, leave this empty; the streaming media player is itself the TV.",
+          "volume_batch": "Optional. Select a receiver above that reports its volume and supports setting a level. Off keeps native volume commands.",
+          "volume_step_percent": "Points per tap when bundling is enabled. Start with 1.",
+          "volume_limit_percent": "Only limits CHaRM volume increases in bundled mode. Other apps and the receiver can exceed it.",
           "audio_entity": "Leave blank if TV volume commands control your speakers through HDMI-CEC. Otherwise select the soundbar or receiver media_player (e.g. Sonos). Test volume and mute after saving.",
           "remote_profile": "Standard keys for Apple TV, Android TV Remote, or Google TV box. Sony Bravia direct keys ONLY when the navigation remote is provided by the Sony Bravia TV integration—not merely because the TV is a Sony.",
           "power_mode": "Hybrid is recommended: trust observed TV power when known and otherwise remember the last CHaRM command. Observed never guesses; Inferred cannot detect physical remote changes.",
@@ -444,9 +463,15 @@
             "name": "4. Audio equipment / volume",
             "description": "Select the equipment actually controlling speaker volume.",
             "data": {
+              "volume_batch": "Bundle rapid volume taps",
+              "volume_step_percent": "Volume step (0–100 scale)",
+              "volume_limit_percent": "CHaRM volume limit (0–100 scale)",
               "audio_entity": "Soundbar / AV receiver — volume (optional)"
             },
             "data_description": {
+              "volume_batch": "Optional. Select a receiver above that reports its volume and supports setting a level. Off keeps native volume commands.",
+              "volume_step_percent": "Points per tap when bundling is enabled. Start with 1.",
+              "volume_limit_percent": "Only limits CHaRM volume increases in bundled mode. Other apps and the receiver can exceed it.",
               "audio_entity": "Leave blank if TV volume commands control your speakers through HDMI-CEC. Otherwise select the soundbar or receiver media_player (e.g. Sonos). Test volume and mute after saving."
             }
           },
@@ -535,6 +560,7 @@
       "alexa_echo_duplicate_selection": "The same Echo was selected more than once. Remove the duplicate selection.",
       "alexa_live_needs_echo": "Assign at least one Echo voice-event entity before enabling live Alexa control.",
       "cec_wake_needs_external_tv": "CEC cold wake requires an external Android TV streaming box and a separate physical TV entity.",
+      "volume_receiver_required": "Select an audio receiver to bundle volume taps.",
       "invalid_quick_favorite": "Quick add needs both a station name and a valid, unused channel number. Check for duplicates in the Favorites list.",
       "invalid_household": "Invalid household favorites or room ordering. Use valid Name|number favorites.",
       "invalid_interface_mode": "Select Auto, Single, or Nested.",

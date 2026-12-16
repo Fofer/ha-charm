@@ -64,7 +64,7 @@ KEYMAPS = {
     "integrated_android_tv": ANDROID,
     "sony_bravia": BRAVIA,
 }
-KEYS = tuple(APPLE) + ("seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle")
+KEYS = tuple(APPLE) + ("select_hold", "seek_backward", "seek_forward", "chapter_backward", "chapter_forward", "record_toggle")
 
 
 def translate(streamer_type: str, key: str) -> str:
