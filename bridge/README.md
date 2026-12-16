@@ -10,7 +10,7 @@ Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM
 
 ## Raspberry Pi Zero 2 W quick start
 
-**Testing in progress.** On a Zero 2 W, the bridge service started and Bluetooth powered on after clearing the software block and restarting Bluetooth with `ExchangeMTU = 64`. After the initial 0.1.3 pairing attempt timed out, the [pairing preview](#zero-2-w-pairing-retry) paired a reset S6V on the Zero 2 W. The remote connected, bonded and was trusted. Both input guards passed and the vendor rule was present. The installed 0.1.3 service captured both input devices and the vendor interface. Local monitoring confirmed Play, digits 1–3, Guide, TiVo, both thumbs and OK. MQTT delivery, TV control and reboot recovery on this model still need verification.
+**Testing in progress.** On a Zero 2 W, the bridge service started and Bluetooth powered on after clearing the software block and restarting Bluetooth with `ExchangeMTU = 64`. After the initial 0.1.3 pairing attempt timed out, the [pairing preview](#zero-2-w-pairing-retry) paired a reset S6V on the Zero 2 W. The remote connected, bonded and was trusted. Both input guards passed and the vendor rule was present. The installed 0.1.3 service captured both input devices and the vendor interface. Local monitoring confirmed Play, digits 1–3, Guide, TiVo, both thumbs and OK. The bridge connected to the MQTT broker using a local hostname. Event delivery to Home Assistant, TV control and reboot recovery on this model still need verification.
 
 Use this path for a fresh Pi. If you already have a working Linux host, skip to [Install the bridge](#install-the-bridge). For another room, reuse your Home Assistant instance, MQTT broker and CHaRM installation. Each Pi needs its own hostname and bridge ID. Leave the existing bridge and remotes alone. The optional Android monitoring helper can stay on one host for the household.
 
@@ -210,7 +210,18 @@ Stop button testing if an input is missing, refused or unprotected. See [Power p
 
 ## Connect MQTT and assign a TV
 
-Run `sudo charm-remote monitor` and tap **2**. Check for a button event, then use Ctrl+C to leave the log. To configure the broker, run `sudo charm-remote mqtt`. Enter the host, TLS choice, port and credentials. Use a trusted broker and restrict each bridge account to its own topics. Anyone able to publish matching events can control the assigned room. Keep the credentials in `/etc/charm-remote/config.json` private.
+Run `sudo charm-remote monitor` and tap **2**. Check for a button event, then use Ctrl+C to leave the log. To configure the broker, run `sudo charm-remote mqtt`. Use the same MQTT broker as Home Assistant.
+
+| Prompt | What to enter |
+| --- | --- |
+| MQTT host | Your broker's hostname or IP address. A name like `broker.local` works if the Pi can resolve it. Leaving this blank disables publishing. |
+| TLS with system CA | TLS encrypts traffic between the bridge and broker. Choose **Y** if the broker uses encryption and the Pi trusts its certificate. Choose **n** only for an unencrypted listener on a trusted network. |
+| Port | Use the broker's configured port. The defaults are 8883 with encryption and 1883 without it. |
+| Username | Use your broker account. Leave blank only if your broker permits anonymous connections. |
+
+Use a trusted broker and restrict each bridge account to its own topics. Anyone able to publish matching events can control the assigned room. Keep the credentials in `/etc/charm-remote/config.json` private.
+
+Run `sudo journalctl -u charm-remote -n 15 --no-pager`. Look for `MQTT connection Success` after the latest service start. `MQTT enabled True` means the setting was saved. Confirm delivery with a fresh button press.
 
 1. Check for live messages on `charm/bridge/+/remote/+/event` in Home Assistant. The discovery prefix is independent. Keep button events non-retained.
 2. In the CHaRM panel as an administrator, open **Physical remotes → Add remote**. Tap **2** on the new remote during the 20-second listening window. Choose its TV, name it and select **Save remote**.
