@@ -8,6 +8,80 @@ Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM
 
 > **Do not press the remote's Power button before checking protection.** Linux can treat it as a request to shut down the host. Keep both supplied udev rules installed.
 
+## Raspberry Pi Zero 2 W quick start
+
+**Testing in progress.** The bridge service started on a Zero 2 W. Bluetooth power and end-to-end button delivery are still under test. The Pi 5 remains the tested setup.
+
+Use this path for a fresh Pi. If you already have a working Linux host, skip to [Install the bridge](#install-the-bridge). For another room, reuse your Home Assistant instance, MQTT broker and CHaRM installation. Each Pi needs its own hostname and bridge ID. Leave the existing bridge and remotes alone. The optional Android monitoring helper can stay on one host for the household.
+
+### Prepare the card
+
+1. Verify that your TV works in CHaRM and that the panel has **Physical remotes**. See [Install the bridge](#install-the-bridge) for the preview version.
+2. In [Raspberry Pi Imager](https://www.raspberrypi.com/software/), select **Raspberry Pi Zero 2 W** and **Raspberry Pi OS Lite (64-bit)** based on Debian Trixie. Verify the target card before writing. Writing erases it.
+3. Choose a unique hostname such as `charm-family`, set your username and login credentials, configure your region and 2.4 GHz Wi-Fi, and enable SSH. Raspberry Pi Connect is optional.
+4. Write and verify the card. Insert it with the Pi unplugged, then connect power to **PWR IN**. Allow several minutes for first boot. From your computer, replace the example username and hostname in `ssh youruser@charm-family.local`. If SSH initially refuses the connection, let first boot finish and check SSH is enabled.
+
+### Install on the new Pi
+
+Keep the new remote unpaired for now. This block uses the public [0.1.3 installer](https://github.com/srhunt-cyber/ha-charm/blob/b1d1b9b15271ab785f5b079041267443ec44a2c5/bridge/install.sh). It backs up the Bluetooth configuration, sets the adapter-wide MTU and briefly interrupts Bluetooth. Wait until the controller check below before following the installer's pairing prompt.
+
+```bash
+(
+set -e
+hostname
+test "$(getconf LONG_BIT)" = 64
+free -h
+vcgencmd get_throttled
+sudo apt-get update
+sudo apt-get install -y git
+cd "$HOME"
+git init charm-bridge-source
+cd charm-bridge-source
+git fetch --depth 1 https://github.com/srhunt-cyber/ha-charm.git b1d1b9b15271ab785f5b079041267443ec44a2c5
+git checkout --detach FETCH_HEAD
+cd bridge
+sudo bash install.sh
+CFG=/etc/bluetooth/main.conf
+sudo grep -qx '\[GATT\]' "$CFG" || { echo "Missing GATT section"; exit 1; }
+sudo cp -an "$CFG" "$CFG.pre-charm"
+sudo sed -i -e '/^[[:space:]]*ExchangeMTU[[:space:]]*=/d' -e '/^\[GATT\]/a ExchangeMTU = 64' "$CFG"
+sudo systemctl enable bluetooth
+sudo systemctl restart bluetooth
+)
+```
+
+### Check Bluetooth power
+
+If the installer succeeded and you saw `Failed to set power on: org.bluez.Error.Failed`, start here. There is no need to reinstall. A running bridge does not establish that the Bluetooth radio is ready.
+
+```bash
+(
+sudo -v || exit 1
+charm-remote --version
+systemctl is-enabled charm-remote
+systemctl is-active charm-remote bluetooth
+sudo grep -E '^\[GATT\]|^[[:space:]]*ExchangeMTU' /etc/bluetooth/main.conf
+rfkill list bluetooth
+sudo rfkill unblock bluetooth
+for attempt in 1 2 3 4 5; do
+    if timeout 5 bluetoothctl show | grep -q 'Powered: yes'; then break; fi
+    echo "Bluetooth power attempt $attempt"
+    sudo timeout 5 bluetoothctl power on
+    sleep 3
+done
+rfkill list bluetooth
+timeout 5 bluetoothctl show | grep -E 'Controller|Powered|PowerState'
+sudo charm-remote status
+if ! timeout 5 bluetoothctl show | grep -q 'Powered: yes'; then
+    echo "Stop before pairing"
+    sudo journalctl -b -u bluetooth -u hciuart -n 25 --no-pager
+    sudo dmesg | grep -Ei 'bluetooth|hci0|under.voltage' | tail -20
+fi
+)
+```
+
+Check for `Powered: yes`, `ExchangeMTU = 64` under `[GATT]`, and an enabled, active bridge. MQTT starts disabled. If the controller stays off, keep the logs for troubleshooting. If all checks pass, go directly to [Pair a remote](#pair-a-remote), verify protection on both inputs and then [connect MQTT and assign a TV](#connect-mqtt-and-assign-a-tv). After a reboot, recheck capture and power protection with the remote awake.
+
 ## Install the bridge
 
 1. Install [CHaRM v0.3.0a5](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5) from the HACS version picker with prereleases enabled. Restart Home Assistant, refresh the panel and test the room from your phone.
