@@ -10,7 +10,7 @@ Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM
 
 ## Raspberry Pi Zero 2 W quick start
 
-**Testing in progress.** On a Zero 2 W, the bridge service started and Bluetooth powered on after clearing the software block and restarting Bluetooth with `ExchangeMTU = 64`. Pairing and end-to-end button delivery are still under test. The Pi 5 remains the tested setup.
+**Testing in progress.** On a Zero 2 W, the bridge service started and Bluetooth powered on after clearing the software block and restarting Bluetooth with `ExchangeMTU = 64`. After the initial 0.1.3 pairing attempt timed out, the [pairing preview](#zero-2-w-pairing-retry) paired a reset S6V on the Zero 2 W. The remote connected, bonded and was trusted. Both input guards passed and the vendor rule was present. Button delivery, MQTT and reboot recovery on this model still need verification.
 
 Use this path for a fresh Pi. If you already have a working Linux host, skip to [Install the bridge](#install-the-bridge). For another room, reuse your Home Assistant instance, MQTT broker and CHaRM installation. Each Pi needs its own hostname and bridge ID. Leave the existing bridge and remotes alone. The optional Android monitoring helper can stay on one host for the household.
 
@@ -174,6 +174,23 @@ Only reset a remote you intend to clear. This erases pairing, TV and receiver co
 
 See [TiVo's pairing and global reset instructions](https://tivoidp.tivo.com/tivoCommunitySupport/articles/Knowledge/TiVo-Remotes-RF-Pairing-Instructions). These steps apply to the full-size VOX remote discussed here.
 
+#### Zero 2 W pairing retry
+
+If 0.1.3 timed out, the following optional [0.1.4rc1 pairing helper](https://github.com/srhunt-cyber/ha-charm/blob/ce3b399831082a0e7db1f1faee8ee20ecb6d0839/bridge/bridge.py) worked in one Zero 2 W test. Try it before erasing the remote. It uses the existing bridge configuration and restarts the service after registration. It leaves the installed 0.1.3 executable in place. Skip this if pairing already succeeded.
+
+Run on the Pi with the existing public checkout. Replace the sample address with the one shown during discovery. Start the command first, then follow its prompt.
+
+```bash
+(
+set -e
+cd "$HOME/charm-bridge-source"
+git fetch --depth 1 https://github.com/srhunt-cyber/ha-charm.git ce3b399831082a0e7db1f1faee8ee20ecb6d0839
+git show FETCH_HEAD:bridge/bridge.py > "$HOME/charm-pair-test.py"
+python3 "$HOME/charm-pair-test.py" --version
+sudo python3 "$HOME/charm-pair-test.py" pair AA:BB:CC:DD:EE:FF
+)
+```
+
 ### 2. Verify protection and capture
 
 ```sh
@@ -186,6 +203,8 @@ For the **new address**, check all three conditions.
 - `Paired`, `Trusted` and `Connected` say `yes`. Check for `Bonded: yes` where available.
 - Two key inputs report `guard present, logind has no open handle`. The S6V exposed four input nodes in testing. Only the keypad and consumer control nodes delivered key events. Linux can renumber them on every connection.
 - The current service instance logged `Captured` for both key inputs with the correct address. A saved Bluetooth bond or `registered 2` alone does not prove button delivery.
+
+For the TiVo logo, Live TV and thumbs buttons, also look for `Captured vendor buttons` with the same address. The vendor rule alone only indicates that udev marked the device.
 
 Stop button testing if an input is missing, refused or unprotected. See [Power protection](#power-protection). Do not add the service account to the general `input` group.
 
