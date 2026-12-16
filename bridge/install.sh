@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 [[ $(getconf LONG_BIT) == 64 ]] || { echo "64-bit Linux required"; exit 1; }
 # A running 0.1.1 installation already has both power guards. Only the
 # hidraw rule is new, so never re-trigger its input devices or touch BlueZ.
-if [[ ${1:-} == --upgrade-vendor ]]; then
+if [[ ${1:-} == --upgrade-vendor || ${1:-} == --upgrade ]]; then
     rules=/etc/udev/rules.d
     bin=/usr/local/bin/charm-remote
     [[ -f /etc/charm-remote/config.json && -x $bin ]] || exit 1
@@ -30,12 +30,13 @@ if [[ ${1:-} == --upgrade-vendor ]]; then
     "$bin" status
     exit 0
 fi
+[[ $# == 0 ]] || { echo "Use sudo bash install.sh or sudo bash install.sh --upgrade"; exit 1; }
 if grep -qs '^TiVo_S6V_Remote' /sys/class/input/event*/device/name; then
     echo "Remove a battery from each S6V and wait for disconnect before installing."
     exit 1
 fi
 apt-get update
-apt-get install -y bluez python3 python3-paho-mqtt python3-pexpect
+apt-get install -y bluez rfkill python3 python3-paho-mqtt python3-pexpect
 /usr/bin/python3 -c 'from paho.mqtt.client import CallbackAPIVersion; import pexpect'
 getent group charm-remote >/dev/null || groupadd --system charm-remote
 id charm-remote >/dev/null 2>&1 || useradd -r -g charm-remote -M -s /usr/sbin/nologin charm-remote
@@ -51,6 +52,7 @@ systemctl enable charm-remote.service
 systemctl restart charm-remote.service
 sleep 2
 systemctl is-active charm-remote.service
-echo "Installed. For S6V verify ExchangeMTU = 64 under [GATT] before pairing."
-grep -E '^[[:space:]]*ExchangeMTU' /etc/bluetooth/main.conf || true
-echo "Reinsert battery, then run sudo charm-remote pair"
+echo "Setting up Bluetooth for S6V. This may briefly disconnect other Bluetooth devices."
+/usr/local/bin/charm-remote bluetooth
+echo "Insert the remote battery. Run sudo charm-remote pair and follow the prompts."
+echo "Keep Power untouched until both input guards and capture are verified."

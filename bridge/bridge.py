@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 """CHaRM Remote Bridge. Input and MQTT run without root."""
 import argparse
+import contextlib
+import threading
 import fcntl
 import getpass
 import json
@@ -17,7 +19,7 @@ import tempfile
 import time
 import uuid
 
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 CONFIG = Path("/etc/charm-remote/config.json")
 SYS = Path("/sys/class/input")
 EVENT = struct.Struct("@llHHi")
@@ -407,6 +409,28 @@ def report(c):
                       "logind open", held)
 
 
+@contextlib.contextmanager
+def drain_scan(agent):
+    """Drain discovery noise even during blocking user input. Stop before pairing."""
+    import pexpect
+    done = threading.Event()
+    def read_scan():
+        while not done.is_set():
+            try:
+                agent.read_nonblocking(4096, timeout=0.1)
+            except pexpect.TIMEOUT:
+                continue
+            except (pexpect.EOF, OSError):
+                break
+    reader = threading.Thread(target=read_scan, daemon=True)
+    reader.start()
+    try:
+        yield
+    finally:
+        done.set()
+        reader.join()
+
+
 def pair(c, target):
     import pexpect
     if not all(Path(f"/etc/udev/rules.d/{n}-charm-remote.rules").exists()
@@ -415,47 +439,66 @@ def pair(c, target):
     target = mac(target) if target else None
     agent = pexpect.spawn("bluetoothctl", ["--agent", "KeyboardDisplay"],
                           encoding="utf-8", codec_errors="replace", timeout=10)
+    stage = "starting the Bluetooth agent"
     try:
         agent.expect("Agent registered")
         agent.sendline("default-agent")
         agent.expect("Default agent request successful")
         agent.sendline("scan le")
-        print("Tap 2. If the remote stays red, hold TiVo + Back until amber flashes.")
-        for _ in range(45):
-            choices = re.findall(r"^Device ([\dA-Fa-f:]{17}) TiVo_S6V_Remote\s*$",
-                                 bt("devices"), re.M)
-            if target and target in choices:
-                break
-            if not target and choices:
-                for addr in choices:
-                    print("TiVo S6V", addr)
-                print("List can include previously paired devices.")
-                if len(choices) == 1:
-                    answer = input(f"Enter selects {choices[0]}, r refreshes: ").strip()
-                    if answer.lower() == "r":
-                        time.sleep(1)
-                        continue
-                    answer = answer or choices[0]
-                else:
-                    answer = input("Enter remote address, or Enter to refresh: ").strip()
-                if answer:
-                    target = mac(answer)
-                    if target in choices:
-                        break
-                    raise SystemExit("Address absent from the list")
-            time.sleep(1)
-        else:
-            raise SystemExit("No matching remote detected. Retry closer to the bridge.")
-        state = info(target)
+        stage = "scanning for the remote"
+        with drain_scan(agent):
+            print("Hold TiVo + Back until red, then release. Look for flashing amber.")
+            print("For an already paired remote, tap 2 instead.")
+            for _ in range(45):
+                choices = re.findall(r"^Device ([\dA-Fa-f:]{17}) TiVo_S6V_Remote\s*$",
+                                     bt("devices"), re.M)
+                if target and target in choices:
+                    break
+                if not target and choices:
+                    for addr in choices:
+                        print("TiVo S6V", addr)
+                    print("List can include previously paired devices.")
+                    if len(choices) == 1:
+                        answer = input(f"Enter selects {choices[0]}, r refreshes: ").strip()
+                        if answer.lower() == "r":
+                            time.sleep(1)
+                            continue
+                        answer = answer or choices[0]
+                    else:
+                        answer = input("Enter remote address, or Enter to refresh: ").strip()
+                    if answer:
+                        target = mac(answer)
+                        if target in choices:
+                            break
+                        raise SystemExit("Address absent from the list")
+                time.sleep(1)
+            else:
+                raise SystemExit("No matching remote detected. Retry closer to the bridge.")
+            state = info(target)
         if state.get("Name") != "TiVo_S6V_Remote":
             raise SystemExit("Cannot verify S6V name")
         if state.get("Paired") != "yes":
-            print("Pairing", target)
+            stage = "pairing " + target
+            print("Pairing", target, flush=True)
             agent.sendline("pair "+target)
+            deadline = time.monotonic() + 35
             while True:
-                i = agent.expect(["Pairing successful", "Failed to pair[^\r\n]*",
-                                  r"Confirm passkey [0-9]+", "Request confirmation",
-                                  "Authorize service", "not available"], timeout=35)
+                try:
+                    i = agent.expect(["Pairing successful", "Failed to pair[^\r\n]*",
+                                      r"Confirm passkey [0-9]+", "Request confirmation",
+                                      "Authorize service", "not available",
+                                      "AlreadyExists"], timeout=3)
+                except pexpect.TIMEOUT:
+                    if info(target).get("Paired") == "yes":
+                        print("Confirmed pairing from Bluetooth status.")
+                        break
+                    if time.monotonic() >= deadline:
+                        raise
+                    continue
+                if i == 6:
+                    if info(target).get("Paired") == "yes":
+                        break
+                    raise SystemExit("Pairing incomplete. Check bluetoothctl info " + target)
                 if i == 0:
                     break
                 if i in (1, 5):
@@ -465,6 +508,7 @@ def pair(c, target):
                     agent.sendline("no")
                     raise SystemExit("Cancelled")
                 agent.sendline("yes")
+                deadline = time.monotonic() + 35
         else:
             print("Using existing bond")
         bt("trust", target)  # Output includes unrelated Bluetooth discovery events.
@@ -477,14 +521,21 @@ def pair(c, target):
         state = info(target)
         if any(state.get(key) != "yes" for key in ("Paired", "Trusted")):
             raise SystemExit("Pairing or trust incomplete. No remote added.")
-        c["remotes"].append(target)
+        if state.get("Connected") != "yes":
+            raise SystemExit(f"Bond saved by Bluetooth but disconnected. Tap 2 and retry sudo charm-remote pair {target}")
+        if target not in c["remotes"]:
+            c["remotes"].append(target)
         save(c)
     except (pexpect.TIMEOUT, pexpect.EOF) as exc:
-        raise SystemExit("Bluetooth agent stopped or timed out. Check bluetoothctl show.") from exc
+        reason = "timed out" if isinstance(exc, pexpect.TIMEOUT) else "stopped"
+        advice = "Check bluetoothctl show and rfkill list bluetooth."
+        if target and stage.startswith("pairing"):
+            advice = (f"Retry sudo charm-remote pair {target} then immediately hold TiVo + Back "
+                      "until red and release. No reset needed. If repeated, check "
+                      "sudo journalctl -u bluetooth -n 20 --no-pager")
+        raise SystemExit(f"Bluetooth agent {reason} while {stage}. {advice}") from exc
     finally:
-        if agent.isalive():
-            agent.sendline("scan off")
-            agent.sendline("quit")
+        with contextlib.suppress(OSError, pexpect.EOF):
             agent.close(force=True)
     restart()
     for _ in range(10):
@@ -498,11 +549,109 @@ def restart():
     subprocess.run(["systemctl", "restart", "charm-remote.service"], check=True)
 
 
+def bluez_config(text):
+    """Preserve comments and unrelated options, including identically named keys."""
+    for section, key, value in (("GATT", "ExchangeMTU", "64"), ("Policy", "AutoEnable", "true")):
+        lines = text.splitlines(keepends=True)
+        start = None
+        active = []
+        inside = False
+        for n, line in enumerate(lines):
+            header = re.fullmatch(r"\s*\[([^]]+)\]\s*", line)
+            if header:
+                inside = header[1] == section
+                if inside:
+                    if start is not None:
+                        raise ValueError("Duplicate [" + section + "] in Bluetooth config. Check main.conf.")
+                    start = n + 1
+            elif inside and re.match(r"\s*" + key + r"\s*=", line):
+                active.append(n)
+        if len(active) == 1 and lines[active[0]].split("=", 1)[1].strip().lower() == value:
+            continue
+        for index in reversed(active):
+            del lines[index]
+        if start is None:
+            lines.append("\n[" + section + "]\n")
+            start = len(lines)
+        if not lines[start-1].endswith("\n"):
+            lines[start-1] += "\n"
+        lines.insert(start, f"{key} = {value}\n")
+        text = "".join(lines)
+    return text
+
+
+def powered():
+    try:
+        return bool(re.search(r"^\s*Powered:\s+yes\s*$", bt("show"), re.M))
+    except subprocess.TimeoutExpired:
+        return False
+
+
+def setup_bluetooth(path=Path("/etc/bluetooth/main.conf")):
+    original = path.read_text()
+    updated = bluez_config(original)
+    changed = original != updated
+    if changed:
+        backup = str(path) + ".pre-charm"
+        subprocess.run(["cp", "-an", str(path), backup], check=True)
+        print("Original Bluetooth backup:", backup)
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
+            f.write(updated)
+            os.fchown(f.fileno(), path.stat().st_uid, path.stat().st_gid)
+            os.fchmod(f.fileno(), path.stat().st_mode & 0o777)
+        os.replace(f.name, path)
+    subprocess.run(["systemctl", "enable", "bluetooth"], check=True)
+    subprocess.run(["rfkill", "unblock", "bluetooth"], check=True)
+    subprocess.run(["systemctl", "restart" if changed else "start", "bluetooth"], check=True)
+    print("Waiting for Bluetooth power (up to five attempts)...", flush=True)
+    for attempt in range(5):
+        if powered():
+            break
+        try:
+            bt("power", "on")
+        except subprocess.TimeoutExpired:
+            pass
+        time.sleep(2)
+    if not powered():
+        subprocess.run(["rfkill", "list", "bluetooth"])
+        raise SystemExit("Bluetooth is still off. Do not pair yet. Check sudo journalctl -b -u bluetooth -n 20 --no-pager and retry sudo charm-remote bluetooth.")
+    print("Bluetooth powered on. ExchangeMTU = 64. AutoEnable = true.")
+
+
+def configure_mqtt(m):
+    print("Use the MQTT broker Home Assistant uses. Enter a hostname or IP without a port.")
+    host = input("Broker (example broker.local, blank disables publishing): ").strip()
+    if not host:
+        if input("Disable MQTT publishing? [y/N] ").strip().lower() not in ("y", "yes"):
+            return False
+        m["enabled"] = False
+        return True
+    if "://" in host or "/" in host or any(ch.isspace() for ch in host):
+        raise ValueError("Enter just the broker hostname or IP address.")
+    print("TLS encrypts the connection using trusted certificates. Match your broker's settings.")
+    while True:
+        choice = input("Use encryption (TLS)? [Y/n] ").strip().lower()
+        if choice in ("", "y", "yes", "n", "no"):
+            break
+        print("Enter y for encrypted or n for unencrypted.")
+    tls = choice not in ("n", "no")
+    if not tls:
+        print("Unencrypted. Use only on a trusted network. Passwords travel in plain text.")
+    default = 8883 if tls else 1883
+    port = input(f"Broker port [{default}]: ").strip() or str(default)
+    if not port.isdecimal() or not 1 <= int(port) <= 65535:
+        raise ValueError("Enter a port from 1 to 65535. Settings unchanged.")
+    username = input("Broker username (blank if anonymous access is allowed): ").strip()
+    password = getpass.getpass("Broker password: ") if username else ""
+    m.update(enabled=True, host=host, port=int(port), tls=tls, username=username, password=password)
+    return True
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--version", action="version", version=VERSION)
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("init", "status", "run", "mqtt", "monitor"):
+    for name in ("init", "status", "run", "mqtt", "monitor", "bluetooth"):
         sub.add_parser(name)
     sub.add_parser("pair").add_argument("address", nargs="?")
     sub.add_parser("remove").add_argument("address")
@@ -512,11 +661,17 @@ def main():
     if args.cmd == "init":
         initialize()
         return
+    if args.cmd == "bluetooth":
+        setup_bluetooth()
+        return
     c = load()
     if args.cmd == "run":
         run(c)
     elif args.cmd == "pair":
+        if not powered():
+            raise SystemExit("Bluetooth is off. Run sudo charm-remote bluetooth before pairing.")
         pair(c, args.address)
+        print("Check both input guards and the capture log before pressing Power. Run sudo charm-remote monitor, tap 2 and exit with Ctrl+C.")
     elif args.cmd == "status":
         report(c)
     elif args.cmd == "remove":
@@ -527,19 +682,14 @@ def main():
     elif args.cmd == "monitor":
         os.execlp("journalctl", "journalctl", "-u", "charm-remote", "-n", "15", "-f")
     elif args.cmd == "mqtt":
-        m = c["mqtt"]
-        host = input("MQTT host (blank disables publishing): ").strip()
-        m["enabled"] = bool(host)
-        if host:
-            m["host"] = host
-            m["tls"] = input("TLS with system CA [Y/n]? ").lower() != "n"
-            default = 8883 if m["tls"] else 1883
-            m["port"] = int(input(f"Port [{default}]: ") or default)
-            m["username"] = input("Username (blank for anonymous): ").strip()
-            m["password"] = getpass.getpass("Password: ") if m["username"] else ""
+        if not configure_mqtt(c["mqtt"]):
+            print("Settings unchanged.")
+            return
         save(c)
         restart()
         report(c)
+        if c["mqtt"]["enabled"]:
+            print("Saved. Check for MQTT connection Success after the latest start with sudo charm-remote monitor. Press Ctrl+C to exit.")
 
 
 if __name__ == "__main__":

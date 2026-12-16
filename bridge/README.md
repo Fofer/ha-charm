@@ -1,16 +1,16 @@
-# CHaRM Remote Bridge 0.1.3 for TiVo VOX S6V
+# CHaRM Remote Bridge 0.1.4 for TiVo VOX S6V
 
 Use a full-size TiVo Bluetooth remote with Apple TV or Android TV through [CHaRM for Home Assistant](https://github.com/srhunt-cyber/ha-charm). This standalone Linux service reads paired S6V buttons and sends them to MQTT. CHaRM chooses the TV and actions. The bridge is a separate install from HACS.
 
 **Use your TiVo peanut remote with Apple TV, with or without Channels DVR.** The TiVo button sends TV / Home. Navigation and playback have separate buttons. Assign volume to your receiver or TV in CHaRM. Guide, Watch LIVE and numeric tuning use Channels. If you don't use Channels, you can assign other actions to Guide and Live TV in the mapping editor.
 
-**Hardware preview.** Tested with a Raspberry Pi 5, 64-bit Debian Trixie, BlueZ 5.82 and a TiVo S6V. Look for `TiVo_S6V_Remote` during pairing. Other TiVo remotes and Pi models are unverified. You need a working CHaRM room, the Home Assistant MQTT integration, a shared broker and a Linux host with Bluetooth, systemd and udev. The installer uses Debian packages.
+**Hardware preview.** Tested with a Raspberry Pi 5, 64-bit Debian Trixie, BlueZ 5.82 and a TiVo S6V. Look for `TiVo_S6V_Remote` during pairing. A Zero 2 W also controlled an Apple TV over Wi-Fi. Other remote models remain unverified. You need a working CHaRM room, the Home Assistant MQTT integration, a shared broker and a Linux host with Bluetooth, systemd and udev. The installer uses Debian packages.
 
 > **Do not press the remote's Power button before checking protection.** Linux can treat it as a request to shut down the host. Keep both supplied udev rules installed.
 
 ## Raspberry Pi Zero 2 W quick start
 
-**Testing in progress.** On a Zero 2 W, the bridge service started and Bluetooth powered on after clearing the software block and restarting Bluetooth with `ExchangeMTU = 64`. After the initial 0.1.3 pairing attempt timed out, the [pairing preview](#zero-2-w-pairing-retry) paired a reset S6V on the Zero 2 W. The remote connected, bonded and was trusted. Both input guards passed and the vendor rule was present. The installed 0.1.3 service captured both input devices and the vendor interface. Local monitoring confirmed Play, digits 1–3, Guide, TiVo, both thumbs and OK. The bridge connected to the MQTT broker using a local hostname. Event delivery to Home Assistant, TV control and reboot recovery on this model still need verification.
+**Verified in a family room.** A Zero 2 W running Raspberry Pi OS Lite (64-bit) used Wi-Fi, a local broker hostname and an S6V to control an Apple TV through CHaRM. That test used the 0.1.3 service with the 0.1.4 pairing preview and manual Bluetooth setup. Version 0.1.4 includes those pairing changes and automates the Bluetooth steps. A full fresh install and reboot with 0.1.4 still need hardware verification.
 
 Use this path for a fresh Pi. If you already have a working Linux host, skip to [Install the bridge](#install-the-bridge). For another room, reuse your Home Assistant instance, MQTT broker and CHaRM installation. Each Pi needs its own hostname and bridge ID. Leave the existing bridge and remotes alone. The optional Android monitoring helper can stay on one host for the household.
 
@@ -21,107 +21,66 @@ Use this path for a fresh Pi. If you already have a working Linux host, skip to 
 3. Choose a unique hostname such as `charm-family`, set your username and login credentials, configure your region and 2.4 GHz Wi-Fi, and enable SSH. Raspberry Pi Connect is optional.
 4. Write and verify the card. Insert it with the Pi unplugged, then connect power to **PWR IN**. Allow several minutes for first boot. From your computer, replace the example username and hostname in `ssh youruser@charm-family.local`. If SSH initially refuses the connection, let first boot finish and check SSH is enabled.
 
-### Install on the new Pi
+## Install the bridge
 
-Keep the new remote unpaired for now. This block uses the public [0.1.3 installer](https://github.com/srhunt-cyber/ha-charm/blob/b1d1b9b15271ab785f5b079041267443ec44a2c5/bridge/install.sh). It backs up the Bluetooth configuration, sets the adapter-wide MTU and briefly interrupts Bluetooth. Wait until the controller check below before following the installer's pairing prompt.
+Start with a working CHaRM room. The [physical remote preview](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5) adds **Physical remotes** to the CHaRM panel. Test the room from your phone first.
+
+On a fresh Pi, leave the remote unpaired until setup completes. On a shared host, let other users know that Bluetooth may briefly disconnect. Remove one battery from any S6V already connected to this host and wait for disconnect before a full install. For a working bridge, use [Upgrade](#upgrade) instead.
+
+Review [install.sh](install.sh) and [bridge.py](bridge.py), then paste the block in your SSH session on the Pi.
 
 ```bash
 (
 set -e
-hostname
-test "$(getconf LONG_BIT)" = 64
-free -h
-vcgencmd get_throttled
+cd "$HOME"
 sudo apt-get update
 sudo apt-get install -y git
-cd "$HOME"
-git init charm-bridge-source
-cd charm-bridge-source
-git fetch --depth 1 https://github.com/srhunt-cyber/ha-charm.git b1d1b9b15271ab785f5b079041267443ec44a2c5
-git checkout --detach FETCH_HEAD
-cd bridge
-sudo bash install.sh
-CFG=/etc/bluetooth/main.conf
-sudo grep -qx '\[GATT\]' "$CFG" || { echo "Missing GATT section"; exit 1; }
-sudo cp -an "$CFG" "$CFG.pre-charm"
-sudo sed -i -e '/^[[:space:]]*ExchangeMTU[[:space:]]*=/d' -e '/^\[GATT\]/a ExchangeMTU = 64' "$CFG"
-sudo systemctl enable bluetooth
-sudo systemctl restart bluetooth
-)
-```
-
-### Check Bluetooth power
-
-On our fresh Zero 2 W, `bluetooth.service` was active while `rfkill list bluetooth` showed `Soft blocked: yes` and `Hard blocked: no`. The block below clears that software block with `sudo rfkill unblock bluetooth`. Let it finish. Check the **second** `rfkill` reading for `Soft blocked: no` and confirm `Powered: yes` before pairing.
-
-If the installer succeeded and you saw `Failed to set power on: org.bluez.Error.Failed`, start here. There is no need to reinstall. A running bridge does not establish that the Bluetooth radio is ready.
-
-```bash
-(
-sudo -v || exit 1
-charm-remote --version
-systemctl is-enabled charm-remote
-systemctl is-active charm-remote bluetooth
-sudo grep -E '^\[GATT\]|^[[:space:]]*ExchangeMTU' /etc/bluetooth/main.conf
-rfkill list bluetooth
-sudo rfkill unblock bluetooth
-for attempt in 1 2 3 4 5; do
-    if timeout 5 bluetoothctl show | grep -q 'Powered: yes'; then break; fi
-    echo "Bluetooth power attempt $attempt"
-    sudo timeout 5 bluetoothctl power on
-    sleep 3
-done
-rfkill list bluetooth
-timeout 5 bluetoothctl show | grep -E 'Controller|Powered|PowerState'
-sudo charm-remote status
-if ! timeout 5 bluetoothctl show | grep -q 'Powered: yes'; then
-    echo "Stop before pairing"
-    sudo journalctl -b -u bluetooth -u hciuart -n 25 --no-pager
-    sudo dmesg | grep -Ei 'bluetooth|hci0|under.voltage' | tail -20
-fi
-)
-```
-
-Check for `Powered: yes`, `ExchangeMTU = 64` under `[GATT]`, and an enabled, active bridge. MQTT starts disabled. If the controller stays off, keep the logs for troubleshooting. If all checks pass, go directly to [Pair a remote](#pair-a-remote), verify protection on both inputs and then [connect MQTT and assign a TV](#connect-mqtt-and-assign-a-tv). After a reboot, recheck capture and power protection with the remote awake.
-
-## Install the bridge
-
-1. Install [CHaRM v0.3.0a5](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0a5) from the HACS version picker with prereleases enabled. Restart Home Assistant, refresh the panel and test the room from your phone.
-2. Remove one battery from each S6V paired to this host and wait for the remotes to disconnect. The installer checks for active devices.
-3. On the Linux host, run the following in a new checkout. Review [install.sh](install.sh) before running it as root. It installs dependencies, creates a dedicated service account, installs input protection and starts the service with MQTT disabled on a fresh install.
-
-```sh
 git clone --depth 1 --branch main --sparse https://github.com/srhunt-cyber/ha-charm.git charm-bridge-source
 cd charm-bridge-source
 git sparse-checkout set bridge
 cd bridge
 sudo bash install.sh
 charm-remote --version
+)
 ```
+
+The installer creates a dedicated service account, installs both input protection rules and enables the bridge at startup. MQTT starts disabled. Look for **Bluetooth powered on** and version **0.1.4**. Continue to [Pair a remote](#pair-a-remote).
+
+## Upgrade
+
+For a working 0.1.3 bridge, use the following from the Pi. This also works with the earlier detached Git checkout. It briefly restarts the bridge, keeps existing remote assignments and MQTT settings, and leaves Bluetooth running. No factory reset or pairing helper download is needed.
+
+```bash
+(
+set -e
+cd "$HOME/charm-bridge-source"
+git fetch --depth 1 https://github.com/srhunt-cyber/ha-charm.git main
+git checkout --detach FETCH_HEAD
+cd bridge
+sudo bash install.sh --upgrade
+charm-remote --version
+sudo journalctl -u charm-remote -n 15 --no-pager
+)
+```
+
+If you used a different checkout location, adjust the first path. Verify both input guards and the current capture messages again after upgrading.
 
 ## BlueZ setup
 
-Check `/etc/bluetooth/main.conf`. Skip this change on an already configured host. On a fresh host back up the file and edit the **existing** `[GATT]` section. Keep only one active `ExchangeMTU` entry. A line beginning with `#` is a comment.
+A fresh installation automatically backs up the original `/etc/bluetooth/main.conf` to `main.conf.pre-charm` before changing it. It sets `ExchangeMTU = 64` under `[GATT]` and `AutoEnable = true` under `[Policy]`, enables Bluetooth at startup, clears the Bluetooth software block and checks controller power. These settings affect the host's Bluetooth adapter. The upgrade path leaves them unchanged.
+
+### Check Bluetooth power
+
+If setup stops at Bluetooth power, run the following on the Pi. The recovery command can restart Bluetooth when settings change. A running Bluetooth service can still have a blocked radio, as we saw on a fresh Zero 2 W.
 
 ```sh
-sudo cp -an /etc/bluetooth/main.conf /etc/bluetooth/main.conf.pre-tivo
-sudoedit /etc/bluetooth/main.conf
-```
-
-```ini
-[GATT]
-ExchangeMTU = 64
-```
-
-This applies to the entire Bluetooth adapter. Schedule the interruption before restarting Bluetooth. Check that the controller powers up before pairing.
-
-```sh
-sudo systemctl restart bluetooth
-sudo bluetoothctl power on
+rfkill list bluetooth
+sudo charm-remote bluetooth
+rfkill list bluetooth
 bluetoothctl show | grep Powered
 ```
 
-Reinsert the battery, pair the first remote below and test the local monitor before enabling MQTT. To roll back an incompatible Bluetooth change, first verify the backup is the intended original, restore it and restart Bluetooth.
+Confirm both blocks say **no** and power says **yes**. A hardware block needs separate attention. If power still fails, inspect `sudo journalctl -b -u bluetooth -n 25 --no-pager`. To undo configuration changes, verify the backup before restoring it and restarting Bluetooth.
 
 ## Pair a remote
 
@@ -139,7 +98,7 @@ sudo charm-remote pair
 
 Before following the pairing prompt, check the output above it. The expected starting state is `Powered: yes` and `ExchangeMTU = 64` under `[GATT]`. If either is missing, exit with Ctrl+C and see [BlueZ setup](#bluez-setup). Adding a remote does not require reinstalling the bridge, changing MQTT credentials or removing batteries from other remotes.
 
-1. While the scan runs, tap **2**. If the LED stays red or the remote was previously paired elsewhere, hold **TiVo + Back** together until the LED flashes amber slowly, then release both buttons. On our S6V this restored Bluetooth advertising. Powering down the old TiVo alone did not fix it.
+1. For a new remote, hold **TiVo + Back** until the indicator turns red, then release. Select it promptly while amber flashes. For a remote already paired to this Pi, tap **2** instead.
 2. **Check the address.** The picker includes cached devices. If only the old address appears, type `r` and press Enter to refresh. If the only entry is the intended remote, press Enter to select it. With multiple entries, paste the new address including colons. A blank line refreshes a multi-device list.
 3. Approve only a matching request for your own remote. The bridge reuses an existing bond when possible, requests trust and connection, saves the address, then restarts the bridge service. Expect a short interruption for the other remotes on this Pi.
 4. Record the physical remote label, bridge ID, Bluetooth address, intended room and target player. Label identical remotes before moving them to their rooms. Use the topic identity below to confirm which one you are holding.
@@ -160,7 +119,7 @@ sudo charm-remote status
 ```
 
 - If already paired, tap **2** and use `sudo charm-remote pair AA:BB:CC:DD:EE:FF` to reuse the bond if the bridge has not registered it.
-- Otherwise, keep the remote close to the Pi. Leave nearby DVRs out of their pairing screens. Hold **TiVo + Back** until the light turns red, then release. Run the same address-specific command as soon as amber starts flashing. This avoids waiting at the picker during the roughly 30-second pairing window. The bridge must still discover the remote.
+- Otherwise, keep the remote close to the Pi. Leave nearby DVRs out of their pairing screens. Run the same address-specific command, then immediately hold **TiVo + Back** until red and release. This avoids waiting at the picker during the roughly 30-second pairing window. The bridge must still discover the remote.
 - If the attempt times out again, check `sudo journalctl -u bluetooth --since "3 minutes ago" --no-pager` before resetting anything. A visible address alone does not prove a live connection.
 
 #### Optional global reset for a reused TiVo VOX remote
@@ -176,20 +135,7 @@ See [TiVo's pairing and global reset instructions](https://tivoidp.tivo.com/tivo
 
 #### Zero 2 W pairing retry
 
-If 0.1.3 timed out, the following optional [0.1.4rc1 pairing helper](https://github.com/srhunt-cyber/ha-charm/blob/ce3b399831082a0e7db1f1faee8ee20ecb6d0839/bridge/bridge.py) worked in one Zero 2 W test. Try it before erasing the remote. It uses the existing bridge configuration and restarts the service after registration. It leaves the installed 0.1.3 executable in place. Skip this if pairing already succeeded.
-
-Run on the Pi with the existing public checkout. Replace the sample address with the one shown during discovery. Start the command first, then follow its prompt.
-
-```bash
-(
-set -e
-cd "$HOME/charm-bridge-source"
-git fetch --depth 1 https://github.com/srhunt-cyber/ha-charm.git ce3b399831082a0e7db1f1faee8ee20ecb6d0839
-git show FETCH_HEAD:bridge/bridge.py > "$HOME/charm-pair-test.py"
-python3 "$HOME/charm-pair-test.py" --version
-sudo python3 "$HOME/charm-pair-test.py" pair AA:BB:CC:DD:EE:FF
-)
-```
+Version 0.1.4 includes the pairing helper tested on the Zero. The command with an address skips the picker. Run it first, then hold **TiVo + Back** at the prompt if the remote is unpaired. A successful setup needs no further pairing.
 
 ### 2. Verify protection and capture
 
@@ -214,8 +160,8 @@ Run `sudo charm-remote monitor` and tap **2**. Check for a button event, then us
 
 | Prompt | What to enter |
 | --- | --- |
-| MQTT host | Your broker's hostname or IP address. A name like `broker.local` works if the Pi can resolve it. Leaving this blank disables publishing. |
-| TLS with system CA | TLS encrypts traffic between the bridge and broker. Choose **Y** if the broker uses encryption and the Pi trusts its certificate. Choose **n** only for an unencrypted listener on a trusted network. |
+| Broker | Your broker's hostname or IP address. A name like `broker.local` works if the Pi can resolve it. Leaving it blank asks you to confirm before disabling publishing. |
+| Use encryption (TLS)? | TLS encrypts traffic between the bridge and broker. Choose **Y** if the broker uses encryption and the Pi trusts its certificate. Choose **n** only for an unencrypted listener on a trusted network. |
 | Port | Use the broker's configured port. The defaults are 8883 with encryption and 1883 without it. |
 | Username | Use your broker account. Leave blank only if your broker permits anonymous connections. |
 
@@ -229,6 +175,10 @@ Run `sudo journalctl -u charm-remote -n 15 --no-pager`. Look for `MQTT connectio
 4. Once both inputs pass the power check, Power toggles the room. Unknown state sends Off. Choose **Room off** or **Ignore** if preferred.
 
 Repeat pairing and assignment for additional remotes. Configure MQTT once per host. Install each bridge independently so it generates its own bridge ID. Removing a CHaRM assignment preserves Bluetooth pairing.
+
+### Check automatic startup
+
+After a planned reboot, let Wi-Fi reconnect, tap **2** and run `sudo charm-remote status` and `sudo journalctl -b -u charm-remote -n 20 --no-pager`. Check for both guards, capture messages, a new MQTT connection and a response from the assigned TV before trying Power. If Bluetooth is blocked, see [Check Bluetooth power](#check-bluetooth-power).
 
 ## Button map
 
