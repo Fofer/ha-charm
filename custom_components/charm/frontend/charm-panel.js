@@ -93,7 +93,49 @@ class CharmHousePanel extends HTMLElement {
   set narrow(value) { this._narrow = Boolean(value); }
   set panel(value) { this._panel = value; }
 
+  _remoteLink(id, kiosk) {
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.searchParams.set("room", id);
+    if (kiosk) url.searchParams.set("kiosk", "1");
+    return url.href;
+  }
+
+  async _copyRemoteLink(button) {
+    const url = this._remoteLink(button.dataset.value, button.dataset.action === "copy-kiosk");
+    try {
+      await navigator.clipboard.writeText(url);
+      const label = button.textContent;
+      button.textContent = "Copied!";
+      button.disabled = true;
+      setTimeout(() => { button.textContent = label; button.disabled = false; }, 1600);
+    } catch {
+      // Local HTTP installations may lack the clipboard API.
+      window.prompt("Copy this remote link", url);
+    }
+  }
+
+  _linkedRoom() {
+    if (this._linkedId) return this._rooms.find(r => r.id === this._linkedId);
+    const slug = name => String(name || "").trim().toLowerCase().replace(/[ _-]+/g, "_");
+    const key = slug(this._shortcut);
+    if (!key) return;
+    const matches = this._rooms.filter(r => r.id === this._shortcut || slug(r.name) === key);
+    if (matches.length === 1) {
+      this._linkedId = matches[0].id;
+      return matches[0];
+    }
+  }
+
   connectedCallback() {
+    const query = new URLSearchParams(window.location.search);
+    this._kiosk = query.get("kiosk") === "1";
+    this._shortcut = query.get("room") ?? (this._kiosk ? "" : null);
+    this._linkedId = null;
+    this._navigationInitialized = false;
+    if (this._shortcut !== null) {
+      this._selected = "";
+      this._mobileView = "remote";
+    }
     document.addEventListener("visibilitychange", this._resume);
     window.addEventListener("pageshow", this._resume);
     this._render();
@@ -183,14 +225,24 @@ class CharmHousePanel extends HTMLElement {
       // Apply household landing preference only on first load or when
       // that preference changes, never on every three-second refresh.
       // Otherwise periodic polling would throw the user out of a remote.
-      if (!this._navigationInitialized || mode !== this._lastInterfaceMode) {
+      if (this._shortcut !== null) {
+        const next = this._linkedRoom()?.id || "";
+        if (next !== this._selected) {
+          this._clearKeypadTimer();
+          this._digits = "";
+          this._selected = next;
+        }
+        this._mobileView = "remote";
+        this._navigationInitialized = true;
+        this._lastInterfaceMode = mode;
+      } else if (!this._navigationInitialized || mode !== this._lastInterfaceMode) {
         this._mobileView = mode === "single" ||
           (mode === "auto" && this._rooms.length <= 1)
           ? "remote" : "rooms";
         this._navigationInitialized = true;
         this._lastInterfaceMode = mode;
       }
-      if (!this._rooms.some((room) => room.id === this._selected)) {
+      if (this._shortcut === null && !this._rooms.some((room) => room.id === this._selected)) {
         this._selected = this._rooms[0]?.id || "";
         this._digits = "";
       }
@@ -687,6 +739,14 @@ class CharmHousePanel extends HTMLElement {
   _click(event) {
     const button = event.target.closest("button");
     if (!button || button.disabled) return;
+    if (button.dataset.room || button.dataset.action === "rooms-back") {
+      if (this._kiosk) return;
+      this._shortcut = null;
+    }
+    if (["copy-remote", "copy-kiosk"].includes(button.dataset.action)) {
+      this._copyRemoteLink(button);
+      return;
+    }
     if (button.dataset.room) {
       this._clearKeypadTimer();
       this._selected = button.dataset.room;
@@ -936,6 +996,12 @@ class CharmHousePanel extends HTMLElement {
         <div class="line">${btn("← Remote","editor-close")}<h2>CHaRM settings</h2></div><nav class="line" aria-label="Settings sections">${btn("Household settings","editor-jump","household")}${btn("Channel & video favorites","editor-jump","favorites")}${btn("Configure rooms","editor-rooms")}${btn("Alexa voice control","editor-jump","voice")}</nav>
         ${this._editError ? '<p class="error">'+esc(this._editError)+'</p>':""}
         <div class="pane" data-settings-section="household"><h3>Household display preferences</h3><label>Channel favorites position<select data-favorites-position>${options([["top","Above remote controls"],["bottom","Below remote controls"]],e.favorites_position || "bottom")}</select></label><label>Opening view<select data-household-preference="interface_mode">${options([["auto","Automatic"],["single","Individual remote first"],["nested","Whole-house overview"]],e.interface_mode || "auto")}</select></label><label>Television order (optional)<textarea data-room-order rows="3" style="width:100%;font:inherit;color:inherit;background:var(--secondary-background-color)">${esc(e.room_order || "")}</textarea></label><p class="notice">Room IDs: ${e.rooms.map(r=>esc(r.id)).join(", ")}. Enter IDs in display order, one per line.</p>${btn("Save television order","editor-order-save")}<p class="notice">Dropdown changes apply automatically.</p></div>
+        <details class="pane"><summary>Remote links</summary>
+          <p>Use a kiosk link to hide other TVs and CHaRM settings. Home Assistant permissions stay the same.</p>
+          ${(e.rooms || []).map(r => `<div class="line"><strong>${esc(r.name)}</strong>
+            ${btn("Copy Remote Link","copy-remote",r.id)}
+            ${btn("Copy Kiosk Link","copy-kiosk",r.id)}</div>`).join("")}
+        </details>
         <div class="pane"><h3>Channels DVR server</h3><div class="line"><label>Hostname or LAN IP<input data-dvr-host value="${esc(e.host)}" placeholder="dvr.local"></label>${btn("Refresh lineup","editor-refresh")}</div><div class="notice">${esc(e.dvr_status || "Not connected")} · ${e.catalog?.channels?.length || 0} channels · ${e.catalog?.collections?.length || 0} collections. ${e.dvr_last_refresh ? "Last refreshed: "+esc(new Date(e.dvr_last_refresh).toLocaleString()) : ""} Port 8089 is automatic.</div></div>
         <div class="columns">
         <div class="pane"><h3>DIRECTV (native app)</h3><p class="notice">Use the DIRECTV app signed in on each TV. No credentials are stored by CHaRM. ${e.directv_count || 0} channels available; subscription eligibility is checked by DIRECTV.</p>${btn(e.directv_enabled?"Disable DIRECTV":"Enable DIRECTV","editor-directv-toggle")}${e.directv_enabled?`<details><summary>Add local channel or import lineup</summary><label>Network / display name<input data-directv-name placeholder="NBC"></label><label>Call sign<input data-directv-call placeholder="WMAQ"></label><label>Channel number (optional)<input data-directv-number placeholder="5"></label>${btn("Add local channel","editor-directv-local")}<label>Paste DIRECTV AllChannels JSON<textarea data-directv-json rows="4" style="width:100%"></textarea></label>${btn("Import DIRECTV lineup","editor-directv-import")}</details>`:""}</div>
@@ -1433,7 +1499,7 @@ class CharmHousePanel extends HTMLElement {
           .section-label { margin:12px 0 6px; }
         }
       </style>
-      <header>
+      ${this._kiosk ? "" : `<header>
         <button type="button" class="control header-menu" data-action="menu"
           aria-label="Open Home Assistant navigation" title="Home Assistant menu">☰</button>
         <div class="header-brand">
@@ -1445,21 +1511,23 @@ class CharmHousePanel extends HTMLElement {
           ${this._hass?.user?.is_admin ? '<button type="button" class="control" data-action="physical-remotes" aria-label="Physical remotes" title="Physical remotes"><ha-icon icon="mdi:remote"></ha-icon></button>' : ""}
           <button type="button" class="control" data-action="editor-open" aria-label="CHaRM settings" title="CHaRM settings">⚙</button>
         </div>
-      </header>
+      </header>`}
       ${this._roomReadFailureAt !== null && Date.now() - this._roomReadFailureAt >= 5000 ? '<div class="hint" role="status">Reconnecting to Home Assistant…</div>' : ""}
       ${this._error ? '<div class="error" role="alert">' + this._escape(this._error) + '</div>' : ""}
-      <div class="layout ${this._mobileView === "rooms" ? "mobile-list list-view" : "mobile-detail detail-view"} mode-${this._household?.interface_mode || "auto"} ${this._rooms.length <= 1 ? "one-room" : ""}">
-        <aside class="room-rail card" aria-label="Televisions">
+      <div class="layout ${this._mobileView === "rooms" ? "mobile-list list-view" : "mobile-detail detail-view"} mode-${this._kiosk ? "single" : this._household?.interface_mode || "auto"} ${this._rooms.length <= 1 ? "one-room" : ""}">
+        ${this._kiosk ? "" : `<aside class="room-rail card" aria-label="Televisions">
           <div class="rail-head"><strong>Televisions</strong>
             <span>${this._rooms.length} rooms</span></div>
           <nav class="sidebar" aria-label="Select a television">
             ${rooms || '<div class="hint">No rooms yet. Add your first TV in Settings.</div>'}
           </nav>
-        </aside>
+        </aside>`}
         <section class="remote-stage card" aria-label="Selected TV controls">
-          ${!room ? '<div class="empty"><h2>No rooms yet</h2><p>Add a TV from CHaRM configuration.</p></div>' : `
-            <button type="button" class="control mobile-back" data-action="rooms-back"
-              aria-label="Back to list of televisions">← All rooms</button>
+          ${!room && this._shortcut !== null ?
+            (this._navigationInitialized ? '<div class="empty" role="alert">TV unavailable. Check the remote link in CHaRM settings.</div>' : '<div role="status">Loading remote…</div>') :
+            !room ? '<div class="empty"><h2>No rooms yet</h2><p>Add a TV from CHaRM configuration.</p></div>' : `
+            ${this._kiosk ? "" : `<button type="button" class="control mobile-back" data-action="rooms-back"
+              aria-label="Back to list of televisions">← All rooms</button>`}
             <div class="room-topbar">
               <div class="room-heading-compact">
                 <h2>${this._escape(room.name)}</h2>
@@ -1530,8 +1598,8 @@ class CharmHousePanel extends HTMLElement {
             <div class="advanced-actions">
               <button type="button" class="control" data-action="advanced-toggle"
                 aria-expanded="${this._advancedOpen}">${this._advancedOpen ? "▴ Hide" : "▦ Show"} numeric keypad</button>
-              <button type="button" class="control mobile-room-button"
-                data-action="rooms-back">▦  Select room</button>
+              ${this._kiosk ? "" : `<button type="button" class="control mobile-room-button"
+                data-action="rooms-back">▦  Select room</button>`}
             </div>
             ${this._advancedOpen ? `
               <div class="advanced-panel">
