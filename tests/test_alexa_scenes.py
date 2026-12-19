@@ -78,7 +78,9 @@ def _load_scene():
     from datetime import datetime
     dt.parse_datetime = datetime.fromisoformat
 
-    for m in (home, components, scene_mod, config_entries, core, helpers,
+    media_player = types.ModuleType("homeassistant.components.media_player")
+    media_player.MediaPlayerEntityFeature = types.SimpleNamespace(VOLUME_SET=4)
+    for m in (home, components, media_player, scene_mod, config_entries, core, helpers,
               platform, registry, storage, util, dt):
         sys.modules[m.__name__] = m
 
