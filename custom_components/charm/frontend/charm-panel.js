@@ -23,6 +23,8 @@ class CharmHousePanel extends HTMLElement {
     this._appsOpen = false;
     // Mobile starts at the room-status list, then drills into controls.
     // Desktop always displays both the room rail and remote.
+    this._shortcut = null;
+    this._kiosk = false;
     this._mobileView = "rooms";
     this._household = { interface_mode: "auto", configured: false };
     this._navigationInitialized = false;
