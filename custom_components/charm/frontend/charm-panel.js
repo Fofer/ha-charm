@@ -126,16 +126,70 @@ class CharmHousePanel extends HTMLElement {
     }
   }
 
-  connectedCallback() {
+  // Only style the HA drawer containing this instance. The panel already
+  // omits its own header in kiosk mode. Never change HA's sidebar preference.
+  _syncKioskShell() {
+    if (!this._kiosk || !this.isConnected) {
+      this._drawerStyle?.remove();
+      this._drawerStyle = null;
+      return;
+    }
+    if (this._drawerStyle?.isConnected) return;
+    for (let node = this; node; node = node.parentNode || node.host) {
+      if (node.localName !== "ha-drawer" || !node.shadowRoot) continue;
+      const style = document.createElement("style");
+      style.dataset.charmKiosk = "true";
+      // Cover the current HA drawer and the older Material drawer.
+      style.textContent = `
+        :host { --ha-sidebar-width: 0px !important; --mdc-drawer-width: 0px !important; }
+        ::slotted(ha-sidebar), .sidebar-shell, .mdc-drawer, .mdc-drawer-scrim {
+          display: none !important;
+        }
+        .app-content, .mdc-drawer-app-content {
+          padding-inline-start: 0 !important;
+          margin-inline-start: 0 !important;
+          width: 100% !important;
+          transition: none !important;
+        }
+      `;
+      node.shadowRoot.append(style);
+      this._drawerStyle = style;
+      return;
+    }
+  }
+
+  _readShortcut() {
     const query = new URLSearchParams(window.location.search);
     this._kiosk = query.get("kiosk") === "1";
     this._shortcut = query.get("room") ?? (this._kiosk ? "" : null);
     this._linkedId = null;
     this._navigationInitialized = false;
-    if (this._shortcut !== null) {
-      this._selected = "";
-      this._mobileView = "remote";
-    }
+    this._clearKeypadTimer();
+    this._digits = "";
+    this._selected = "";
+    this._mobileView = this._shortcut !== null ? "remote" : "rooms";
+    this._syncKioskShell();
+  }
+
+  connectedCallback() {
+    this._readShortcut();
+    this._routeKey = window.location.pathname + window.location.search;
+    this._routeChanged = () => {
+      const key = window.location.pathname + window.location.search;
+      if (key === this._routeKey) return;
+      this._routeKey = key;
+      if (!/^\/charm\/?$/.test(window.location.pathname)) {
+        this._kiosk = false;
+        this._syncKioskShell();
+        return;
+      }
+      this._editor = null;
+      this._readShortcut();
+      this._render();
+      this._loadRooms();
+    };
+    window.addEventListener("location-changed", this._routeChanged);
+    window.addEventListener("popstate", this._routeChanged);
     document.addEventListener("visibilitychange", this._resume);
     window.addEventListener("pageshow", this._resume);
     this._render();
@@ -145,6 +199,10 @@ class CharmHousePanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    window.removeEventListener("location-changed", this._routeChanged);
+    window.removeEventListener("popstate", this._routeChanged);
+    this._drawerStyle?.remove();
+    this._drawerStyle = null;
     document.removeEventListener("visibilitychange", this._resume);
     window.removeEventListener("pageshow", this._resume);
     clearInterval(this._clock);
@@ -206,6 +264,7 @@ class CharmHousePanel extends HTMLElement {
       if (!this._editor) this._render();
       return;
     }
+    if (this._kiosk) this._syncKioskShell();
     this._loading = true;
     try {
       const result = await this._hass.callWS({ type: "charm/rooms" });
