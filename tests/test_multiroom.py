@@ -75,6 +75,13 @@ def _room_type():
     sys.modules["homeassistant.core"] = core
     sys.modules["homeassistant.exceptions"] = errors
 
+    components = types.ModuleType("homeassistant.components")
+    components.__path__ = []
+    media_player = types.ModuleType("homeassistant.components.media_player")
+    media_player.MediaPlayerEntityFeature = types.SimpleNamespace(VOLUME_SET=4)
+    sys.modules[components.__name__] = components
+    sys.modules[media_player.__name__] = media_player
+
     helpers = types.ModuleType("homeassistant.helpers")
     helpers.__path__ = []
     reg = types.ModuleType("homeassistant.helpers.entity_registry")
