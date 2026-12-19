@@ -66,7 +66,7 @@ For physical volume holds use [Remote Bridge 0.1.4](https://github.com/srhunt-cy
 
 In CHaRM settings, expand **Remote links**. Use **Copy Remote Link** to open a TV with room switching available, or **Copy Kiosk Link** for a dedicated remote. On local HTTP, copy the URL from the prompt if automatic copying is unavailable. Open the link on the device, sign in to Home Assistant, verify the TV name, and add the page to the Home Screen.
 
-For example, `/charm?room=guest_bedroom&kiosk=1` hides CHaRM navigation and settings. Home Assistant navigation and account permissions remain unchanged. Missing or ambiguous rooms show an unavailable message. The plain `/charm` address keeps the household opening preference.
+For example, `/charm?room=guest_bedroom&kiosk=1` hides the Home Assistant sidebar, CHaRM navigation and settings. Open `/charm` to restore the standard view. Kiosk mode affects the display only. Account permissions and browser controls remain unchanged. Missing or ambiguous rooms show an unavailable message. The plain `/charm` address keeps the household opening preference.
 
 ## Physical remotes (v0.3.0)
 
