@@ -18,7 +18,9 @@ runInNewContext(source, {
     },
   },
   Date,
-  document: { hidden: false },
+  document: { hidden: false, createElement: () => ({
+    dataset: {}, remove() { this.isConnected = false; },
+  }) },
 });
 assert.ok(Panel, "Frontend must register CHaRM component");
 
@@ -359,4 +361,37 @@ console.log("CHaRM room sidebar status tests passed");
   panel._error = 'Changed status forces another render';
   panel._render();
   assert.equal(outer.scrollTop, 840, 'repeated state changes must not jump to top');
+}
+
+{
+  // Simulate the panel inside HA's drawer across a shadow boundary.
+  const panel = new Panel();
+  const styles = [];
+  panel.isConnected = true;
+  panel.parentNode = {host: {parentNode: {
+    localName: "ha-drawer",
+    shadowRoot: {append(style) { style.isConnected = true; styles.push(style); }},
+  }}};
+  panel.shadowRoot.querySelector = () => null;
+  panel.shadowRoot.querySelectorAll = () => [];
+  const rooms = [{...mkRoom("a", "apple_tv", true), name:"Living Room"},
+                 {...mkRoom("b", "apple_tv", true), name:"Guest Room"}];
+  panel._hass = {states:{}, callWS: async () => ({rooms})};
+  panel._syncKioskShell();
+  assert.equal(styles.length, 0);
+  panel._kiosk = true;
+  panel._shortcut = "guest_room";
+  await panel._loadRooms();
+  await panel._loadRooms();
+  assert.equal(styles.length, 1);
+  assert.match(styles[0].textContent, /sidebar-shell/);
+  assert.equal(panel._selected, "b");
+  assert.doesNotMatch(panel.shadowRoot.innerHTML, /<aside|<header|data-action="rooms-back"/);
+  rooms.pop();
+  await panel._loadRooms();
+  assert.match(panel.shadowRoot.innerHTML, /TV unavailable/);
+  assert.doesNotMatch(panel.shadowRoot.innerHTML, /data-action="power_on"/);
+  panel._kiosk = false;
+  panel._syncKioskShell();
+  assert.equal(styles[0].isConnected, false);
 }
