@@ -658,7 +658,7 @@ class CharmHousePanel extends HTMLElement {
       body.querySelector("[data-add]").onclick = () => task("Listening for 20 seconds… Press 2 on an unassigned remote.", async () => {
         const result = await ws("listen");
         uid = result.uid;
-        draft = {name:"TiVo S6V · " + uid.slice(-4), room:"", numbers:true, overrides:{}};
+        draft = {name:"TiVo S6V · " + uid.slice(-4), room:"", numbers:true, digit_timeout:2, overrides:{}};
         edit(result.button);
       });
     };
@@ -677,7 +677,9 @@ class CharmHousePanel extends HTMLElement {
         <label>Remote name<input data-name required maxlength="64" value="${esc(draft.name)}"></label>
         <label>Television<select data-tv><option value="">Choose a room</option>
           ${options(state.rooms.map(r=>[r.id,r.name+" · "+r.type.replaceAll("_"," ")]), draft.room)}</select></label>
-        <label class="pr-check"><input type="checkbox" data-digits ${draft.numbers ? "checked" : ""}> Tune digits after 1.5 seconds</label>
+        <label class="pr-check"><input type="checkbox" data-digits ${draft.numbers ? "checked" : ""}> Enable numeric channel entry</label>
+        <label>Seconds between digits<input type="number" data-digit-timeout min="0.5" max="10" step="any" required value="${esc(draft.digit_timeout ?? 2)}"></label>
+        <small>Default: 2 seconds. Wait this long after the last digit, or press OK to tune immediately. Apple TV shows the digits while Channels is active and a local Channels client IP is available.</small>
         <p>Arrows and playback control the active app. Volume uses the room’s audio device. Guide and Live TV use Channels by default.</p>
         <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
         <p>Choose a button and action below. Use Learn button for an unlisted key. TiVo opens TV / Home. Hold OK for half a second and release for supported app menus. Keep Select on Default for holds. Record is reserved. Before trying Power, run sudo charm-remote status on the bridge and check both input guards.</p>
@@ -706,7 +708,7 @@ class CharmHousePanel extends HTMLElement {
           get("key").value = b.dataset.shortcut;
           update();
         });
-        get("save").disabled = !room || !draft.name.trim() || Object.values(draft.overrides).some(missing);
+        get("save").disabled = !room || !draft.name.trim() || !get("digit-timeout").validity.valid || Object.values(draft.overrides).some(missing);
       };
       if (get("copy")) get("copy").onchange = e => {
         const source = state.bindings[e.target.value];
@@ -730,6 +732,10 @@ class CharmHousePanel extends HTMLElement {
       get("tv").onchange = e => { draft.room = e.target.value; edit(get("key").value); };
       get("name").oninput = e => { draft.name = e.target.value; update(); };
       get("digits").onchange = e => { draft.numbers = e.target.checked; };
+      get("digit-timeout").oninput = e => {
+        draft.digit_timeout = e.target.valueAsNumber;
+        update();
+      };
       get("return").onclick = list;
       get("learn").onclick = () => task("Listening for 20 seconds… Press the button to map.", async () => {
         const result = await ws("listen",{uid});

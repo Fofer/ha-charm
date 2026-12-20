@@ -233,7 +233,7 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
     async def test_apple_major_channel(self):
         await self.router.edit(self.binding)
         self.router.receive(event("7"))
-        await asyncio.sleep(1.6)
+        await asyncio.sleep(2.1)
         self.room.async_tune.assert_awaited_once_with("7.1")
         self.hass.data["charm"]["dvr_catalog"] = SimpleNamespace(
             for_host=lambda host: {"channels": [{"number": "7"}, {"number": "7.1"}]}
@@ -243,6 +243,42 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
         self.router.receive(event("select"))
         await asyncio.sleep(0)
         self.room.async_tune.assert_called_with("7")
+
+    async def test_numeric_feedback_and_fractional_timeout(self):
+        await self.router.edit(dict(self.binding, digit_timeout=2.5))
+        self.assertEqual(self.router.bindings[UID]["digit_timeout"], 2.5)
+        self.room.active_channels_ip = Mock(return_value="192.168.1.45")
+        with patch("custom_components.charm.physical.ChannelsClient.notify_digits",
+                   new_callable=AsyncMock) as notify:
+            for digit, expected in (("2", "2"), ("0", "20"), ("5", "205")):
+                before = self.hass.loop.time()
+                self.router.receive(event(digit))
+                timer = self.router.inputs[UID][1]
+                self.assertAlmostEqual(timer.when() - before, 2.5, delta=0.05)
+                await asyncio.sleep(0)
+                notify.assert_awaited_with("192.168.1.45", expected, 3)
+            self.room.async_tune.assert_not_awaited()
+            self.router.receive(event("select"))
+            await asyncio.sleep(0)
+            self.room.async_tune.assert_awaited_once_with("205")
+            self.room.config["streamer_type"] = "android_tv"
+            notify.reset_mock()
+            self.router.receive(event("7"))
+            await asyncio.sleep(0)
+            notify.assert_not_awaited()
+            self.router.clear(UID)
+
+    async def test_default_and_legacy_digit_timeout(self):
+        await self.router.edit(self.binding)
+        self.assertEqual(self.router.bindings[UID]["digit_timeout"], 2.0)
+        self.router.bindings[UID].pop("digit_timeout")
+        before = self.hass.loop.time()
+        self.router.receive(event("2"))
+        self.assertAlmostEqual(self.router.inputs[UID][1].when() - before, 2.0, delta=0.05)
+        self.router.clear(UID)
+        for invalid in (0, 11, float("nan"), float("inf"), True):
+            with self.assertRaises(ValueError):
+                await self.router.edit(dict(self.binding, digit_timeout=invalid))
 
     async def test_subchannel_override(self):
         await self.router.edit(dict(self.binding, overrides={"yellow": "decimal"}))
@@ -265,7 +301,7 @@ class TestRemotes(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.router.inputs)
         self.room.config["streamer_type"] = "android_tv"
         self.router.receive(event("2"))
-        await asyncio.sleep(1.6)
+        await asyncio.sleep(2.1)
         self.room.async_tune.assert_called_with("2.1")
 
     async def test_s6v_defaults_and_overrides(self):

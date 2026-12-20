@@ -72,6 +72,20 @@ class ChannelsClient:
     def __init__(self, room: Any) -> None:
         self.room = room
 
+    async def notify_digits(self, ip: str, digits: str, timeout: int) -> None:
+        """Best-effort tvOS overlay; never interfere with channel tuning."""
+        try:
+            session = async_get_clientsession(self.room.hass)
+            async with session.post(
+                f"{channels_url(ip)}/notify",
+                json={"title": digits, "message": "", "timeout": timeout},
+                timeout=ClientTimeout(total=1),
+                allow_redirects=False,
+            ) as response:
+                response.raise_for_status()
+        except (ClientError, asyncio.TimeoutError, ValueError) as err:
+            _LOGGER.debug("Channels digit notification unavailable: %s", err)
+
     async def _api(self, method: str, endpoint: str) -> dict[str, Any]:
         ip = self.room.config.get(CONF_CHANNELS_IP, "")
         if not ip:

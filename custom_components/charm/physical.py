@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 
 import voluptuous as vol
@@ -14,9 +15,13 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN
+from .channels import ChannelsClient
+from .const import DOMAIN, STREAMER_APPLE
 
 _LOGGER = logging.getLogger(__name__)
+DEFAULT_DIGIT_TIMEOUT = 2.0
+MIN_DIGIT_TIMEOUT = 0.5
+MAX_DIGIT_TIMEOUT = 10.0
 TOPIC = "charm/bridge/+/remote/+/event"
 IDENTITY = re.compile(r"[a-zA-Z0-9_-]{1,48}/[a-f0-9]{12}")
 BUTTON = re.compile(r"[a-z0-9_]{1,48}")
@@ -153,6 +158,7 @@ class Remotes:
         self.bindings = {}
         self.inputs = {}
         self.held = {}
+        self.feedback_locks = {}
         self.pending = {}
         self.power_busy = set()
         self.power_time = {}
@@ -279,6 +285,29 @@ class Remotes:
 
         self.hass.async_create_task(send(), "CHaRM physical remote")
 
+    def show_digits(self, uid, room, binding, digits, timer, delay):
+        # tvOS does not display CHaRM's MQTT digits natively. Do not open
+        # Channels, delay tuning, or send notifications to other platforms.
+        if room.streamer_type != STREAMER_APPLE or not room.active_channels_ip():
+            return
+        lock = self.feedback_locks.setdefault(room.entry_id, asyncio.Lock())
+
+        async def notify():
+            async with lock:
+                if (
+                    self.closed
+                    or self.bindings.get(uid) is not binding
+                    or self.rooms().get(room.entry_id) is not room
+                    or self.inputs.get(uid) != (digits, timer)
+                    or room.streamer_type != STREAMER_APPLE
+                ):
+                    return
+                ip = room.active_channels_ip()
+                if ip:
+                    await ChannelsClient(room).notify_digits(ip, digits, math.ceil(delay))
+
+        self.hass.async_create_task(notify(), "CHaRM numeric feedback")
+
     def finish(self, uid, room, binding):
         if item := self.inputs.pop(uid, None):
             item[1].cancel()
@@ -343,8 +372,10 @@ class Remotes:
                 self.clear(uid)
                 return
             self.clear(uid)
-            timer = self.hass.loop.call_later(1.5, self.finish, uid, room, binding)
+            delay = binding.get("digit_timeout", DEFAULT_DIGIT_TIMEOUT)
+            timer = self.hass.loop.call_later(delay, self.finish, uid, room, binding)
             self.inputs[uid] = digits, timer
+            self.show_digits(uid, room, binding, digits, timer, delay)
             return
         if uid in self.inputs:
             if key in ("select", "enter_digits"):
@@ -383,12 +414,18 @@ class Remotes:
                     raise ValueError(
                         "Choose valid button actions or remove unavailable favorites."
                     )
+                delay = msg.get("digit_timeout", DEFAULT_DIGIT_TIMEOUT)
+                if (isinstance(delay, bool) or not isinstance(delay, (int, float))
+                        or not math.isfinite(delay)
+                        or not MIN_DIGIT_TIMEOUT <= delay <= MAX_DIGIT_TIMEOUT):
+                    raise ValueError("Digit timeout must be between 0.5 and 10 seconds.")
                 await self.subscribe()
                 updated[uid] = dict(
                     room=room.entry_id,
                     name=name,
                     overrides=overrides,
                     numbers=msg["numbers"],
+                    digit_timeout=float(delay),
                 )
             await self.store.async_save(updated)
             self.bindings = updated
@@ -426,6 +463,7 @@ class Remotes:
         vol.Optional("name", default=""): vol.All(str, vol.Length(max=64)),
         vol.Optional("overrides", default={}): dict,
         vol.Optional("numbers", default=True): bool,
+        vol.Optional("digit_timeout", default=DEFAULT_DIGIT_TIMEOUT): vol.Any(int, float),
     }
 )
 @websocket_api.async_response

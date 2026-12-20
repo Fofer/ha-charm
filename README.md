@@ -87,7 +87,7 @@ The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree
 | Guide | Open the room's Channels guide |
 | Channel up and down | Send the streamer channel keys where supported |
 | Volume and Mute | Use the room audio target |
-| Digits | Tune after 1.5 seconds or press Select immediately. Back cancels pending digits. On Apple TV and Android TV, 7 tunes 7.1 unless 7 exists in the cached Channels lineup or room favorites. This works for 2–69. For 7.2 assign a spare button to **Channel decimal point** or use **Dot** on the dashboard keypad. The dashboard waits 3 seconds for short numbers. Use Tune LIVE for longer or explicit decimal entries |
+| Digits | Tune after 2 seconds by default (configurable per remote from 0.5 to 10 seconds, including fractions) or press Select immediately. Apple TV shows accumulated digits when Channels is active and a local Channels client IP is configured; Android behavior is unchanged. Back cancels pending digits. On Apple TV and Android TV, 7 tunes 7.1 unless 7 exists in the cached Channels lineup or room favorites. This works for 2–69. For 7.2 assign a spare button to **Channel decimal point** or use **Dot** on the dashboard keypad. The dashboard waits 3 seconds for short numbers. Use Tune LIVE for longer or explicit decimal entries |
 | TiVo / Live TV | TV / Home on the streamer / Watch live TV using the last or default channel |
 | Exit / Clear / Enter (Last) | Back / cancel pending digits / confirm pending digits. Enter is idle without digits |
 | Skip | Advance, using the same action as the dedicated Next button |
