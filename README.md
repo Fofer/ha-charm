@@ -1,12 +1,14 @@
-# CHaRM — Whole-home TV control for Home Assistant
+# CHaRM — Whole-home TV remote for Home Assistant, Apple TV, Android TV and Channels DVR
 
 <img src="charm-logo.png" alt="CHaRM logo" width="116" align="right">
 
-**CHaRM (Channels Home Automation Remote Manager)** brings Apple TV, Android TV and Google TV together in one Home Assistant dashboard. **Channels DVR is optional.** Configure each room once, then use the same setup from your phone, Alexa, Home Assistant automations or a [TiVo remote](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr).
+**CHaRM (Channels Home Automation Remote Manager)** is an open-source, whole-home TV remote for Home Assistant. Control Apple TV, Android TV and Google TV from one dashboard, with live channel tuning, shared favorites, room-aware Alexa voice commands, power, volume and playback controls. **Channels DVR is optional.** Configure each room once, then control it from your phone, Home Assistant automations or a [TiVo VOX Bluetooth remote](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr).
+
+Use CHaRM as a universal TV remote, a dedicated remote control for each room, or a TiVo replacement alongside Channels DVR. The optional Raspberry Pi remote bridge supports the full-size TiVo VOX S6V peanut remote, including numeric channel entry and on-screen channel numbers in Channels on Apple TV. No TiVo DVR is required.
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
-[Install with HACS](#install-with-hacs) · [See the remote](#screenshots) · [Set up Alexa](docs/ALEXA_MIGRATION.md) · [Try TiVo support](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)
+[Install with HACS](#install-with-hacs) · [See the remote](#screenshots) · [Set up Alexa](docs/ALEXA_MIGRATION.md) · [TiVo remote setup](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr)
 
 ## Why I built CHaRM
 
@@ -45,10 +47,12 @@ I missed the feel of the full-size TiVo peanut remote when I switched to Apple T
 
 **Field test:** The remote has been stable in my media room with a Raspberry Pi 5, Apple TV and a separate Denon receiver.
 
+**TiVo-style numeric tuning on Apple TV:** With CHaRM v0.3.3 or later, accumulated channel digits appear on screen when Channels is active and the local Channels client IP is available. The wait between digits defaults to two seconds and is configurable per physical remote, which is especially useful for older family members. Press OK or Enter to tune immediately. The optional Bluetooth bridge is not needed for dashboard, Alexa or automation control.
+
 **Which version do I need?**
 
 - **[Stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest)** for dashboard, favorites, Alexa and automation control. No Bluetooth bridge or MQTT required for these features.
-- **[CHaRM v0.3.0](https://github.com/srhunt-cyber/ha-charm/releases/tag/v0.3.0)** plus **[Remote Bridge 0.1.4](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the S6V. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
+- **[CHaRM v0.3.3 or later](https://github.com/srhunt-cyber/ha-charm/releases/latest)** plus **[Remote Bridge 0.1.4](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the S6V. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
 
 Start with [one working room](#install-with-hacs), then follow the [bridge installation and pairing guide](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). **Verify the Linux power guard before pressing Power.** The full-size S6V has also controlled a family room Apple TV through a [Raspberry Pi Zero 2 W on Wi-Fi](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge#raspberry-pi-zero-2-w-quick-start). The smaller TiVo Stream 4K remote remains unverified.
 
