@@ -10,6 +10,20 @@ Use CHaRM as a universal TV remote, a dedicated remote control for each room, or
 
 [Complete installation guide](#complete-installation-guide--start-here) · [Install with HACS](#install-with-hacs) · [See the remote](#screenshots) · [Set up Alexa](docs/ALEXA_MIGRATION.md) · [TiVo remote setup](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr)
 
+## Common questions
+
+### Looking for a TiVo replacement?
+
+Channels DVR, a supported streaming device and CHaRM can form a modern alternative to a TiVo DVR and TiVo Mini setup. Channels DVR supplies live TV, recordings and its own guide; CHaRM provides a unified remote, familiar channel numbers, shared favorites, TV/receiver controls and optional TiVo VOX remote support. CHaRM itself is not a DVR and does not provide TV channels or subscriptions. [Start with the installation guide](#complete-installation-guide--start-here).
+
+### Is there a Channels DVR Home Assistant (HA) integration?
+
+Yes. CHaRM is an unofficial custom Home Assistant integration available through HACS. It adds a whole-home Channels DVR remote dashboard, guide and live channel tuning, channel favorites, room-aware Alexa commands and support for other installed streaming apps. It is separate from the built-in [Home Assistant Channels integration](https://www.home-assistant.io/integrations/channels/). CHaRM also works without Channels DVR. [Install with HACS](#install-with-hacs).
+
+### Can I use a TiVo peanut remote with Apple TV 4K?
+
+Yes, the supported full-size TiVo VOX S6V peanut remote can control Apple TV through CHaRM and the optional Bluetooth remote bridge on a Raspberry Pi or compatible Linux host. It does not need to pair directly to Apple TV, and a TiVo DVR is not required. With Channels DVR, its Guide, Live TV and number buttons can control Channels, including on-screen numeric channel entry and configurable timing. Other TiVo remote models are not yet verified. [See the TiVo peanut remote setup](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr).
+
 ## Complete installation guide — start here
 
 New to CHaRM? Start with one TV. You can add the dashboard, voice control, physical remotes and Android monitoring in stages. **Do not buy a Raspberry Pi just to use the CHaRM dashboard.** The Pi is for the optional Linux helpers, not for the normal Home Assistant integration.
