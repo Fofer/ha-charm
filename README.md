@@ -8,7 +8,189 @@ Use CHaRM as a universal TV remote, a dedicated remote control for each room, or
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
-[Install with HACS](#install-with-hacs) · [See the remote](#screenshots) · [Set up Alexa](docs/ALEXA_MIGRATION.md) · [TiVo remote setup](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr)
+[Complete installation guide](#complete-installation-guide--start-here) · [Install with HACS](#install-with-hacs) · [See the remote](#screenshots) · [Set up Alexa](docs/ALEXA_MIGRATION.md) · [TiVo remote setup](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr)
+
+## Complete installation guide — start here
+
+New to CHaRM? Start with one TV. You can add the dashboard, voice control, physical remotes and Android monitoring in stages. **Do not buy a Raspberry Pi just to use the CHaRM dashboard.** The Pi is for the optional Linux helpers, not for the normal Home Assistant integration.
+
+### 1. Decide which components you need
+
+| What you want | Install these components | Raspberry Pi or MQTT needed? |
+| --- | --- | --- |
+| Phone/tablet dashboard, room-specific TV controls, channel favorites and sleep timers | CHaRM in Home Assistant and the relevant TV integrations | No |
+| Room-aware Alexa or Home Assistant automations | CHaRM; optional Alexa integration and routines for voice control | No |
+| Live channels, guide and numeric tuning | CHaRM + your existing Channels DVR server and its client app | No for the dashboard |
+| Full-size TiVo VOX S6V Bluetooth remote | CHaRM + CHaRM Remote Bridge on Bluetooth-capable Linux + MQTT | A Linux host with Bluetooth and MQTT |
+| Extra Android Channels playback, storage, accessibility or recovery monitoring | Separate Channels Android MQTT companion on Linux + MQTT | One Linux host and MQTT, no Bluetooth required |
+
+**One household, one broker.** The first helper Pi can host both independent Linux services. It can also host a standalone MQTT broker if you do not have one elsewhere. A Pi 4 or Pi 5 is a sensible starting choice for combined services; a Pi Zero 2 W is a tested low-cost Bluetooth bridge option. Running both helpers together on a Zero 2 W has not been specifically verified. A Linux PC, VM (with Bluetooth passed through for the remote bridge), or an existing suitable host can also work. Android monitoring does not need a separate Pi for each streamer.
+
+```text
+Home Assistant server
+  CHaRM + TV integrations + MQTT integration (if using helpers)
+  Mosquitto broker (optional: when installed here)
+            | local network / MQTT |
+First helper Pi (Raspberry Pi OS Lite / Debian Linux)
+  CHaRM Remote Bridge  -- Bluetooth --> TiVo VOX S6V remote(s)
+  Channels Android MQTT -- LAN -------> all monitored Android clients
+  Mosquitto broker (alternative: only if no existing broker)
+            |
+Additional Pi Zero 2 W bridges, only where Bluetooth coverage needs extending
+```
+
+**Channels DVR** is an optional separate TV server (with its own subscription and sources). CHaRM controls the client apps; it does not install the DVR or supply TV channels. If you need it, start with [Channels' DVR setup guide](https://getchannels.com/dvr/). The Home Assistant server and the Channels DVR server may be separate machines. They do not need to move to the helper Pi. If you already run Home Assistant OS on a Pi, do not run the Debian helper installers inside that appliance or its terminal app: use a separate Linux host for the helpers. Advanced users may run Home Assistant Container and the Linux services on the same general-purpose Linux host, subject to resources, Bluetooth access and network configuration.
+
+### 2. Install CHaRM and test one television
+
+1. Have a working [Home Assistant installation](https://www.home-assistant.io/installation/) and [HACS](https://www.hacs.xyz/docs/use/download/download/). Back up Home Assistant first.
+2. In Home Assistant add and test the streamer integration: [Apple TV](https://www.home-assistant.io/integrations/apple_tv/) or [Android TV Remote](https://www.home-assistant.io/integrations/androidtv_remote/). For Android/Google TV also configure the separate [Android Debug Bridge launcher](docs/ANDROID_TV_SETUP.md). Add your TV and receiver entities if you need separate power/volume control.
+3. [Install CHaRM through HACS](#install-with-hacs): add this repository as a custom Integration repository, download the latest stable release, restart Home Assistant Core and add the CHaRM integration. Create Household settings first, then add your first television. See the [first-room walkthrough](docs/ALPHA_INSTALL.md) and [prerequisites](docs/PREREQUISITES.md).
+4. From the CHaRM sidebar, test navigation, power and volume. If you use Channels, configure the DVR address, install/sign in to its client app and enter the streaming device's local Channels client address when applicable. Test tuning a favorite and opening Guide. You can stop here if you do not need physical remotes or additional Android monitoring.
+
+### 3. Set up MQTT once (only for the optional helpers)
+
+MQTT is a lightweight messaging protocol. The broker receives messages from the Linux helpers; the MQTT integration in Home Assistant subscribes to the same broker. **The integration is not itself a broker.** Do not create a second broker if one already works in your home.
+
+**Option A — Home Assistant OS (recommended for a new HA OS installation):**
+
+1. In Home Assistant, open **Settings → Apps → Install app** (older versions call this Add-ons / Add-on Store), locate **Mosquitto broker**, install and start it. Enable automatic start at boot; inspect its log for successful startup. See the [official Mosquitto app instructions](https://github.com/home-assistant/app-mosquitto/blob/main/mosquitto/DOCS.md).
+2. Under **Settings → People → Users**, create dedicated, non-admin MQTT login credentials for the helpers. Enable Advanced Mode in your profile if the Users view is hidden. Do not use the reserved names `homeassistant` or `addons`, and do not use your administrator login. Use separate credentials for each helper where practical.
+3. Under **Settings → Devices & services**, configure the discovered MQTT integration, or add MQTT if it is not discovered. Accept the broker app's internal default connection settings when offered; consult the [official MQTT setup guide](https://www.home-assistant.io/integrations/mqtt/).
+4. From the Pi, use the **Home Assistant server's LAN hostname or IP address**, not `localhost`, the web URL/port 8123, or the internal `core-mosquitto` hostname. The broker normally listens on TCP 1883 for authenticated plaintext MQTT; use your configured TLS listener/port and trusted CA if available. Keep plaintext traffic only on a trusted LAN. Do not expose MQTT to the Internet.
+
+**Option B — use an existing external broker:** Reuse its LAN hostname, port, TLS settings and dedicated MQTT credentials. Configure Home Assistant's MQTT integration to connect to that same broker. Do not reconfigure a working MQTT integration or overwrite an existing broker's credentials, ACLs or discovery settings just to add CHaRM.
+
+**Option C — Home Assistant Container or a standalone broker on the first Pi:** The HA OS app is not available in a plain Home Assistant Container installation. Use an existing authenticated broker or install Mosquitto on an always-on Debian/Raspberry Pi OS Linux host (the first helper Pi can do this).
+
+<details>
+<summary>Fresh standalone Mosquitto broker on Debian / Raspberry Pi OS</summary>
+
+These steps are for a new broker on a trusted LAN, not for replacing an existing configuration. If you already have a broker, use Option B. Prepare the Pi using step 4 first. Reserve a stable LAN address on your router. SSH to the Pi and run:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y mosquitto mosquitto-clients
+```
+
+Create a fresh password file only if it does not already exist. The command will prompt privately; use unique strong passwords. **The -c flag overwrites an existing file.** On an existing broker, follow its account management instructions instead.
+
+```bash
+sudo mosquitto_passwd -c /etc/mosquitto/charm-passwd charm-ha
+sudo mosquitto_passwd /etc/mosquitto/charm-passwd charm-remote
+sudo mosquitto_passwd /etc/mosquitto/charm-passwd charm-android
+sudo chown root:mosquitto /etc/mosquitto/charm-passwd
+sudo chmod 640 /etc/mosquitto/charm-passwd
+sudoedit /etc/mosquitto/conf.d/charm-local.conf
+```
+
+In the new config file, insert the following, replacing `192.0.2.10` with the actual Pi LAN address. The example is a documentation-only address, not a working hostname. This is a password-authenticated LAN listener for the Debian Mosquitto 2.0 configuration format; check [Mosquitto configuration documentation](https://mosquitto.org/man/mosquitto-conf-5.html) for your installed version. Limit access to trusted devices with network/firewall rules and topic ACLs appropriate to your setup; authentication alone does not limit which topics an authenticated account can publish.
+
+```conf
+listener 1883 192.0.2.10
+allow_anonymous false
+password_file /etc/mosquitto/charm-passwd
+```
+
+```bash
+sudo systemctl enable mosquitto
+sudo systemctl restart mosquitto
+sudo systemctl status mosquitto --no-pager
+sudo journalctl -u mosquitto -n 25 --no-pager
+```
+
+Configure Home Assistant's MQTT integration with the Pi's LAN IP, port 1883 and `charm-ha` credentials. Use the respective helper accounts for the two services below. If both helpers run locally on this same Pi, use the broker's LAN IP too, since this example listens only on that LAN address. For untrusted networks use verified TLS instead, following [Mosquitto's TLS documentation](https://mosquitto.org/man/mosquitto-tls-7.html). Never forward broker or Android ADB ports to the Internet. This is a suggested fresh-broker setup; it has not been tested end-to-end on all Pi models.
+
+</details>
+
+**Checkpoint:** In Home Assistant, open the MQTT integration's configuration / topic listener. Listen to `charm/setup/test`, publish a test message to that same topic using the MQTT integration's publish tool, and confirm it is received. This confirms the HA-to-broker path, not the Pi's remote connection. The helpers' connection checks below confirm that path. Keep discovery enabled for the Android companion; its discovery prefix must match Home Assistant (usually `homeassistant`).
+
+### 4. Prepare your first helper Raspberry Pi
+
+For a new Pi, you need a Pi with suitable Bluetooth if using physical remotes, a compatible power supply, microSD card (32 GB is a reasonable starting size) and network access. A Pi 4/5 may use Ethernet; the Zero 2 W can use 2.4 GHz Wi-Fi. Use [Raspberry Pi Imager](https://www.raspberrypi.com/software/) to write **Raspberry Pi OS Lite (64-bit)**, choose a unique hostname such as `charm-bridge1`, configure username/password or SSH key, network and SSH. Writing the card erases it, so verify the target. Boot and allow the first boot to finish. From a computer on the same LAN, open Terminal and connect (replace the username/hostname):
+
+```bash
+ssh youruser@charm-bridge1.local
+```
+
+Reserve the Pi's LAN IP in your router, keep it powered, and record its hostname. If `.local` does not resolve, use that IP instead. All shell commands for the helpers are run over SSH **on this Pi's Linux OS**, not in Home Assistant. Follow only the helper steps you need. If using standalone Mosquitto on this Pi, complete MQTT Option C before installing the helpers.
+
+### 5. Install the Bluetooth remote bridge (optional)
+
+Use the [Remote Bridge install guide](bridge/README.md#install-the-bridge), which includes the exact installer commands, Bluetooth pairing and input power protection. The full-size TiVo VOX S6V is the supported model, not every TiVo remote. On a fresh Pi, install before pairing. Existing users should use the [upgrade path](bridge/README.md#upgrade).
+
+For a fresh helper host, the documented installer is:
+
+```bash
+(
+set -e
+cd "$HOME"
+sudo apt-get update
+sudo apt-get install -y git
+git clone --depth 1 --branch main --sparse https://github.com/srhunt-cyber/ha-charm.git charm-bridge-source
+cd charm-bridge-source
+git sparse-checkout set bridge
+cd bridge
+sudo bash install.sh
+charm-remote --version
+)
+```
+
+Review [install.sh](bridge/install.sh) before running it. If you already have that checkout or a running bridge, do not run this fresh install block again; use the upgrade instructions.
+
+1. Confirm installation with `charm-remote --version` and `sudo charm-remote status`. Keep off the remote's Power button until both input guards pass; Linux can shut down the host without them.
+2. Follow [Pair a remote](bridge/README.md#pair-a-remote) using `sudo charm-remote pair`. For an unpaired S6V, the pairing guide uses TiVo + Back. Verify the address belongs to your own remote. Test a digit in `sudo charm-remote monitor`, then exit with Ctrl+C.
+3. Run `sudo charm-remote mqtt` and enter the broker host, appropriate port/TLS and dedicated username/password from step 3. Verify `sudo journalctl -u charm-remote -n 15 --no-pager` reports an MQTT connection.
+4. In HA's MQTT topic listener, subscribe to `charm/bridge/+/remote/+/event`; tap **2** on the remote and confirm a fresh, non-retained message appears. In CHaRM as an administrator, open **Physical remotes → Add remote**, tap 2 during the 20-second window, select the television, name and save.
+5. Test the arrows and Volume Down before Power. If using Channels, try Guide and digits. In the remote mapping editor, map an unused button (for example D for decimal) to **Channel decimal point**. Set **Seconds between digits** (default 2; use a longer delay for seniors). A local Channels client IP and foreground app are needed for the Apple TV numeric overlay. The notification expires on its own.
+
+See [physical remote mappings](#physical-remotes-v030) and the [full bridge guide](bridge/README.md) for pairing issues, power guards and additional remotes. Once tested, reboot the Pi at a convenient time and repeat the non-power checks to make sure the service starts automatically.
+
+### 6. Install Android Channels monitoring (optional, on the same first Pi)
+
+**This is a separate companion, not required for normal CHaRM Android control or the physical remote bridge.** It is most useful if you have a Channels Android client and want extra now-playing, storage, button-detector or recovery information. It has been tested on TiVo Stream 4K; other Android/Google TV hardware and firmware are not verified. Apple TV does not use this helper.
+
+1. Open [Channels Android MQTT — installation on Debian/Ubuntu](https://github.com/srhunt-cyber/tivo-channels-mqtt#install-on-debianubuntu). Follow the commands on the same Pi used in step 5, or another suitable Linux host. Its own service user, virtual environment and systemd unit are independent of the Bluetooth bridge. Do not install a second MQTT broker.
+2. Configure `/etc/tivo-channels-mqtt/config.json` with the same MQTT broker's LAN address/port, correct TLS options and each Android Channels client's IP, with a unique device ID for each room. Match the HA discovery prefix. Set the state directory as directed by the companion guide. Put the credentials in `/etc/tivo-channels-mqtt/mqtt.env` (root-only); never commit or share the real file.
+3. Start with playback monitoring only: set `adb_enabled` and `accessibility_watchdog` to false, `recovery.enabled` and `manual_control.enabled` to false, and each device's `recovery_enabled` and `button_detector_enabled` to false. Enable authorized ADB only later if you need its features. The Channels app must have been launched at least once; check its API on TCP 57000. ADB features require a compatible authorized network ADB setup on port 5555; do not expose it to the Internet.
+4. Use the companion's config check and systemd install instructions, then inspect `sudo journalctl -u tivo-channels-mqtt -n 30 --no-pager`. Confirm the newly discovered playback entities in Home Assistant's MQTT integration. Test one Android client before adding the others. To add storage, accessibility or recovery later, follow the companion's [README](https://github.com/srhunt-cyber/tivo-channels-mqtt) and enable only the features you want; do not re-pair or reinstall a working bridge.
+
+One companion instance can monitor multiple Android clients reachable over the LAN. If it runs on the first Pi, leave it there when you add Bluetooth-only Pi Zero 2 Ws elsewhere. Use distinct MQTT client IDs if running multiple independent companion instances; do not duplicate device IDs/topics. See [CHaRM's companion integration notes](docs/ANDROID_COMPANION.md) for what CHaRM displays.
+
+### 7. Expand room by room
+
+Add more TVs to your existing CHaRM household. Pair more remotes with the nearest bridge where Bluetooth range is sufficient. When another floor or room needs coverage, install the Bluetooth bridge on an additional Pi with a unique hostname and automatically generated bridge ID; reuse the existing MQTT broker and Home Assistant. The Android companion, if needed, can continue on the first Pi. No need to install another Home Assistant or Channels DVR server per room. For voice commands, follow the [room-aware Alexa setup](docs/ALEXA_MIGRATION.md) after regular CHaRM controls work.
+
+### Troubleshooting and getting help
+
+| Symptom | Check first |
+| --- | --- |
+| CHaRM dashboard cannot control a room | Test the original HA streamer entities; fix that before debugging CHaRM or MQTT |
+| MQTT unavailable | Broker service/app status, actual LAN hostname, port, TLS and credentials; verify HA's broker connection |
+| Pi not reachable | Pi boot completed, correct Wi-Fi/Ethernet, SSH enabled, hostname/IP reachable |
+| Remote button doesn't reach HA | Run `sudo charm-remote status` and monitor; verify Bluetooth input, MQTT connection and the live topic separately |
+| HA sees digit messages but TV doesn't respond | Check CHaRM's physical remote assignment and target TV; test the dashboard first |
+| Android monitoring missing | Check the companion service log, correct device IP and Channels client API, MQTT discovery prefix; check ADB only if it is enabled |
+
+AI assistants can help troubleshoot these open-source projects. Give the assistant the repository links, your installed versions, your topology (which devices run HA, MQTT and the helpers), which checkpoint failed, and sanitized error output. Ask it to read the **current files** instead of guessing commands or assuming that you use the developer's setup. For example:
+
+```text
+I am setting up CHaRM for Home Assistant: https://github.com/srhunt-cyber/ha-charm
+If Android monitoring is relevant: https://github.com/srhunt-cyber/tivo-channels-mqtt
+Please read the current README and relevant installation guide before advising me.
+Home Assistant type/version: ...
+CHaRM version: ...
+Pi model, OS, helper version(s): ...
+Broker location and TLS enabled/disabled (no passwords): ...
+Streamer model and room: ...
+Last successful checkpoint: ...
+Sanitized error message: ...
+Guide me through one safe diagnostic at a time. Say which machine to run
+each command on and what successful output looks like. Start with read-only
+checks; ask before changing settings. Preserve existing configs and pairings.
+```
+
+An AI with repository browsing can help interpret instructions and logs; it cannot see your LAN or verify your setup automatically. If it cannot open the repo, paste the relevant public documentation text. Never paste passwords, tokens, MQTT credential files, private SSH/ADB keys, full public IP addresses or unredacted logs. Do not blindly run suggested scripts, delete files, reset a remote, or disable input protections. For a reproducible issue, [open a GitHub issue](https://github.com/srhunt-cyber/ha-charm/issues) with those same sanitized details.
 
 ## Why I built CHaRM
 
