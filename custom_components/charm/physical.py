@@ -154,6 +154,34 @@ def resolve_number(room, digits):
     return major
 
 
+def companion_key(hass, entity_id, direction):
+    """Borrow the loaded Apple TV integration's Companion connection, if compatible."""
+    from homeassistant.helpers import entity_registry as er
+
+    entity = er.async_get(hass).async_get(entity_id)
+    if not entity or entity.platform != "apple_tv" or not entity.config_entry_id:
+        return None
+    entry = hass.config_entries.async_get_entry(entity.config_entry_id)
+    if not entry or entry.domain != "apple_tv":
+        return None
+    try:
+        # pyatv belongs to the loaded integration. Its public hold action releases
+        # after one second. Isolate the optional implementation-specific API here.
+        atv = entry.runtime_data.atv
+        if atv is None:
+            return None
+        from pyatv.const import Protocol
+        from pyatv.protocols.companion.api import HidCommand
+
+        companion = atv.remote_control.get(Protocol.Companion)
+        send = companion.api.hid_command
+        if callable(send):
+            return send, HidCommand.Right if direction == "right" else HidCommand.Left
+    except Exception as err:
+        _LOGGER.debug("No continuous Apple TV control for %s: %s", entity_id, err)
+    return None
+
+
 class Remotes:
     def __init__(self, hass):
         self.hass = hass
@@ -162,6 +190,7 @@ class Remotes:
         self.inputs = {}
         self.held = {}
         self.feedback_locks = {}
+        self.scanning = set()
         self.pending = {}
         self.power_busy = set()
         self.power_time = {}
@@ -306,23 +335,52 @@ class Remotes:
             active = (button, now, None)
             self.held[uid] = active
             deadline = now + delay + MAX_SCAN_SECONDS
+            remote = room.config[CONF_STREAMER_REMOTE]
+
+            def watching():
+                return (self.held.get(uid) is active and not self.closed
+                        and self.bindings.get(uid) is binding
+                        and self.rooms().get(room.entry_id) is room
+                        and room.streamer_type == STREAMER_APPLE
+                        and self.hass.loop.time() < deadline
+                        and room.active_channels_ip())
+
+            if remote in self.scanning:
+                self.held.pop(uid)
+                return
+            self.scanning.add(remote)
             try:
-                while (self.held.get(uid) is active and not self.closed
-                       and self.bindings.get(uid) is binding
-                       and self.rooms().get(room.entry_id) is room
-                       and room.streamer_type == STREAMER_APPLE
-                       and room.active_channels_ip()
-                       and self.hass.loop.time() < deadline):
+                if not watching():
+                    return
+                direction = SCAN_DIRECTIONS[button]
+                key = companion_key(self.hass, remote, direction)
+                if key:
+                    send, code = key
+                    _LOGGER.debug("Continuous %s scan on %s", direction, remote)
+                    try:
+                        await asyncio.wait_for(send(True, code), timeout=2)
+                        while watching():
+                            await asyncio.sleep(0.05)
+                    finally:
+                        # A failed acknowledgement can still mean the key is down.
+                        # Use the original connection even after a room change.
+                        try:
+                            await asyncio.wait_for(send(False, code), timeout=1)
+                        except Exception:
+                            await asyncio.wait_for(send(False, code), timeout=1)
+                    return
+
+                _LOGGER.debug("Using one-second holds on %s", remote)
+                while watching():
                     started = self.hass.loop.time()
                     await room.call_required(
-                        "remote", "send_command", room.config[CONF_STREAMER_REMOTE],
-                        command=SCAN_DIRECTIONS[button], hold_secs=1,
+                        "remote", "send_command", remote, command=direction, hold_secs=1,
                     )
-                    # Some service implementations return before the hold ends.
                     await asyncio.sleep(max(0, started + 1 - self.hass.loop.time()))
             except Exception as err:
                 _LOGGER.warning("Apple TV scan failed in %s: %s", room.name, err)
             finally:
+                self.scanning.discard(remote)
                 if self.held.get(uid) is active:
                     self.held.pop(uid)
 

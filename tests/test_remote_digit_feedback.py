@@ -7,7 +7,7 @@ import re
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, call
 
 SOURCE = Path(__file__).resolve().parents[1] / "custom_components/charm/physical.py"
 
@@ -29,7 +29,7 @@ def router_class(client):
             selected.append(node)
         elif isinstance(node, ast.ClassDef) and node.name == "Remotes":
             selected.append(node)
-    env = dict(asyncio=asyncio, json=json, math=math, re=re, callback=lambda f: f,
+    env = dict(companion_key=Mock(return_value=None), asyncio=asyncio, json=json, math=math, re=re, callback=lambda f: f,
                Store=Mock(), ChannelsClient=lambda room: client, STREAMER_APPLE="apple_tv",
                DOMAIN="charm", CONF_STREAMER_REMOTE="streamer_remote", _LOGGER=Mock())
     exec(compile(ast.Module(body=selected, type_ignores=[]), str(SOURCE), "exec"), env)
@@ -107,7 +107,7 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         self.uid = "bridge/112233445566"
         self.binding = dict(room="room", numbers=True, overrides={})
         self.router.bindings[self.uid] = self.binding
-        self.router.arm_scan.__globals__["asyncio"] = SimpleNamespace(sleep=self.advance)
+        self.router.arm_scan.__globals__["asyncio"] = SimpleNamespace(sleep=self.advance, wait_for=asyncio.wait_for)
 
     async def advance(self, delay):
         self.now += delay
@@ -184,3 +184,55 @@ class ScanTests(unittest.IsolatedAsyncioTestCase):
         self.loop.call_later.assert_not_called()
         self.assertEqual([c.args[-1] for c in self.router.enqueue.call_args_list],
                          ["left", "right", "fast_forward", "fast_forward"])
+
+    def native(self):
+        send = AsyncMock()
+        self.router.arm_scan.__globals__["companion_key"].return_value = (send, "right")
+        self.send("fast_forward")
+        return send
+
+    async def test_continuous_until_physical_release(self):
+        send = self.native()
+        async def hold(delay):
+            await self.advance(delay)
+            self.send("fast_forward", "repeat")
+            if self.now >= 5:
+                self.send("fast_forward", "release")
+        self.router.arm_scan.__globals__["asyncio"].sleep = hold
+        await self.fire()
+        self.assertTrue(5 <= self.now < 5.1)
+        self.assertEqual(send.await_args_list, [call(True, "right"), call(False, "right")])
+        self.room.call_required.assert_not_called()
+        self.router.enqueue.assert_not_called()
+
+    async def test_continuous_timeout(self):
+        send = self.native()
+        await self.fire()
+        self.assertTrue(10.75 <= self.now < 10.81)
+        self.assertEqual(send.await_args_list, [call(True, "right"), call(False, "right")])
+        self.assertFalse(self.router.scanning)
+
+    async def test_continuous_app_switch_and_release_retry(self):
+        send = self.native()
+        send.side_effect = [None, TimeoutError(), None]
+        self.room.active_channels_ip.return_value = ""
+        await self.fire()
+        send.assert_not_called()
+        self.room.active_channels_ip.return_value = "ip"
+        self.send("fast_forward")
+        async def switch(delay):
+            self.room.active_channels_ip.return_value = ""
+        self.router.arm_scan.__globals__["asyncio"].sleep = switch
+        await self.fire()
+        self.assertEqual(send.await_args_list, [
+            call(True, "right"), call(False, "right"), call(False, "right")])
+
+    async def test_continuous_cancel(self):
+        send = self.native()
+        async def cancel(delay):
+            raise asyncio.CancelledError
+        self.router.arm_scan.__globals__["asyncio"].sleep = cancel
+        with self.assertRaises(asyncio.CancelledError):
+            await self.fire()
+        self.assertEqual(send.await_args_list, [call(True, "right"), call(False, "right")])
+        self.assertFalse(self.router.scanning)
