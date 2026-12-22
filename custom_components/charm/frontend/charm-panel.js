@@ -680,6 +680,9 @@ class CharmHousePanel extends HTMLElement {
         <label class="pr-check"><input type="checkbox" data-digits ${draft.numbers ? "checked" : ""}> Enable numeric channel entry</label>
         <label>Seconds between digits<input type="number" data-digit-timeout min="0.5" max="10" step="any" required value="${esc(draft.digit_timeout ?? 2)}"></label>
         <small>Default: 2 seconds. Wait this long after the last digit, or press OK to tune immediately. Apple TV shows the digits while Channels is active and a local Channels client IP is available.</small>
+        ${room?.type === "apple_tv" ? `
+          <label>Rewind and fast-forward hold (ms)<input type="number" data-scan-hold min="300" max="2000" step="1" required value="${esc(draft.scan_hold_ms ?? 750)}"></label>
+          <small>In Channels, tap to skip or hold to scan. Default is 750 ms. A longer delay helps avoid accidental holds. Release to stop after the current one-second step. Scanning stops after 10 seconds.</small>` : ""}
         <p>Arrows and playback control the active app. Volume uses the room’s audio device. Guide and Live TV use Channels by default.</p>
         <div class="pr-top"><strong>Button mapping</strong><button class="control" data-learn>Learn button</button></div>
         <p>Choose a button and action below. Use Learn button for an unlisted key. TiVo opens TV / Home. Hold OK for half a second and release for supported app menus. Keep Select on Default for holds. Record is reserved. Before trying Power, run sudo charm-remote status on the bridge and check both input guards.</p>
@@ -708,7 +711,7 @@ class CharmHousePanel extends HTMLElement {
           get("key").value = b.dataset.shortcut;
           update();
         });
-        get("save").disabled = !room || !draft.name.trim() || !get("digit-timeout").validity.valid || Object.values(draft.overrides).some(missing);
+        get("save").disabled = !room || !draft.name.trim() || !get("digit-timeout").validity.valid || get("scan-hold")?.validity.valid === false || Object.values(draft.overrides).some(missing);
       };
       if (get("copy")) get("copy").onchange = e => {
         const source = state.bindings[e.target.value];
@@ -732,6 +735,10 @@ class CharmHousePanel extends HTMLElement {
       get("tv").onchange = e => { draft.room = e.target.value; edit(get("key").value); };
       get("name").oninput = e => { draft.name = e.target.value; update(); };
       get("digits").onchange = e => { draft.numbers = e.target.checked; };
+      if (get("scan-hold")) get("scan-hold").oninput = e => {
+        draft.scan_hold_ms = e.target.valueAsNumber;
+        update();
+      };
       get("digit-timeout").oninput = e => {
         draft.digit_timeout = e.target.valueAsNumber;
         update();

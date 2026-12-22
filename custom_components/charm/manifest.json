@@ -1,7 +1,7 @@
 {
   "domain": "charm",
   "name": "CHaRM",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "documentation": "https://github.com/srhunt-cyber/ha-charm",
   "issue_tracker": "https://github.com/srhunt-cyber/ha-charm/issues",
   "codeowners": [

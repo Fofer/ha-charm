@@ -19,6 +19,7 @@ def router_class(client):
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id in {
                 "DEFAULT_DIGIT_TIMEOUT", "MIN_DIGIT_TIMEOUT", "MAX_DIGIT_TIMEOUT",
+                "SCAN_DIRECTIONS", "MAX_SCAN_SECONDS", "DEFAULT_SCAN_HOLD_MS",
                 "IDENTITY", "BUTTON", "NAV", "AUDIO", "REPEATABLE", "TRANSPORT",
                 "POWER", "ACTIONS", "S6V_BUTTONS",
             } for t in node.targets
@@ -30,7 +31,7 @@ def router_class(client):
             selected.append(node)
     env = dict(asyncio=asyncio, json=json, math=math, re=re, callback=lambda f: f,
                Store=Mock(), ChannelsClient=lambda room: client, STREAMER_APPLE="apple_tv",
-               DOMAIN="charm")
+               DOMAIN="charm", CONF_STREAMER_REMOTE="streamer_remote", _LOGGER=Mock())
     exec(compile(ast.Module(body=selected, type_ignores=[]), str(SOURCE), "exec"), env)
     return env["Remotes"]
 
@@ -86,3 +87,100 @@ class DigitFeedback(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn(uid, router.inputs)
         finally:
             router.clear(uid)
+
+
+class ScanTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.now = 0
+        self.loop = SimpleNamespace(time=lambda: self.now, call_later=Mock())
+        self.room = SimpleNamespace(
+            entry_id="room", name="Room", streamer_type="apple_tv",
+            config={"streamer_remote": "remote.apple_tv_family_room"},
+            active_channels_ip=Mock(return_value="192.168.1.55"), call_required=AsyncMock(),
+        )
+        self.tasks = []
+        hass = SimpleNamespace(loop=self.loop,
+                               async_create_task=lambda coro, name: self.tasks.append(coro),
+                               data={"charm": {"rooms": {"room": self.room}}})
+        self.router = router_class(None)(hass)
+        self.router.enqueue = Mock()
+        self.uid = "bridge/112233445566"
+        self.binding = dict(room="room", numbers=True, overrides={})
+        self.router.bindings[self.uid] = self.binding
+        self.router.arm_scan.__globals__["asyncio"] = SimpleNamespace(sleep=self.advance)
+
+    async def advance(self, delay):
+        self.now += delay
+
+    def send(self, key, action="press"):
+        self.router.receive(SimpleNamespace(
+            retain=False, topic="charm/bridge/bridge/remote/112233445566/event",
+            payload=json.dumps(dict(bridge_id="bridge", remote_id="112233445566",
+                                    action=action, button=key))))
+
+    async def fire(self):
+        delay, callback = self.loop.call_later.call_args.args
+        self.now += delay
+        callback()
+        for task in self.tasks:
+            await task
+        self.tasks.clear()
+
+    async def test_tap(self):
+        self.send("fast_forward")
+        self.router.enqueue.assert_not_called()
+        self.assertEqual(self.loop.call_later.call_args.args[0], .75)
+        self.now += .7
+        self.send("fast_forward", "release")
+        await self.fire()
+        self.router.enqueue.assert_called_once_with(self.uid, self.room, self.binding, "fast_forward")
+        self.room.call_required.assert_not_called()
+
+    async def test_hold_then_release_during_second_step(self):
+        self.binding["scan_hold_ms"] = 1200
+        async def native(*args, **kwargs):
+            self.send("rewind", "repeat")
+            if self.room.call_required.await_count == 2:
+                self.send("rewind", "release")
+        self.room.call_required.side_effect = native
+        self.send("rewind")
+        self.send("rewind", "repeat")
+        self.assertEqual(self.loop.call_later.call_args.args[0], 1.2)
+        await self.fire()
+        self.assertEqual(self.room.call_required.await_count, 2)
+        self.room.call_required.assert_awaited_with(
+            "remote", "send_command", "remote.apple_tv_family_room", command="left", hold_secs=1)
+        self.router.enqueue.assert_not_called()
+
+    async def test_lost_release(self):
+        self.send("fast_forward")
+        await self.fire()
+        self.assertEqual(self.room.call_required.await_count, 10)
+        self.room.call_required.assert_awaited_with(
+            "remote", "send_command", "remote.apple_tv_family_room", command="right", hold_secs=1)
+        self.send("fast_forward", "release")
+        self.router.enqueue.assert_not_called()
+        self.assertFalse(self.router.held)
+
+    async def test_app_change_and_unload(self):
+        self.send("rewind")
+        self.room.active_channels_ip.return_value = ""
+        await self.fire()
+        self.room.active_channels_ip.return_value = "ip"
+        self.send("rewind")
+        self.router.unload(self.room)
+        await self.fire()
+        self.room.call_required.assert_not_called()
+
+    async def test_unchanged_controls(self):
+        self.send("left")
+        self.binding["overrides"]["rewind"] = "right"
+        self.send("rewind")
+        self.room.streamer_type = "android_tv"
+        self.send("fast_forward")
+        self.room.streamer_type = "apple_tv"
+        self.room.active_channels_ip.return_value = ""
+        self.send("fast_forward")
+        self.loop.call_later.assert_not_called()
+        self.assertEqual([c.args[-1] for c in self.router.enqueue.call_args_list],
+                         ["left", "right", "fast_forward", "fast_forward"])

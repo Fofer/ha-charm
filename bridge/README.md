@@ -171,8 +171,9 @@ Run `sudo journalctl -u charm-remote -n 15 --no-pager`. Look for `MQTT connectio
 
 1. Check for live messages on `charm/bridge/+/remote/+/event` in Home Assistant. The discovery prefix is independent. Keep button events non-retained.
 2. In the CHaRM panel as an administrator, open **Physical remotes → Add remote**. Tap **2** on the new remote during the 20-second listening window. Choose its TV, name it and select **Save remote**.
-3. Test arrows, OK, TiVo and Volume Down. If you use Channels, also test Guide and digits. Hold OK for at least half a second and release to send a held Select. In the mapping editor, choose **OK (hold)** to customize it while leaving Select at its default.
-4. Once both inputs pass the power check, Power toggles the room. Unknown state sends Off. Choose **Room off** or **Ignore** if preferred.
+3. In Channels on Apple TV, tap Rewind or Fast Forward to skip. Hold either for 750 ms to scan in one-second steps. Release to stop after the current step. Scanning stops automatically after 10 seconds if the release is lost. Release and hold again for another run. Adjust **Rewind and fast-forward hold (ms)** in each remote’s editor from 300 to 2000 ms. This uses the default button actions and requires a configured Channels client IP. No bridge update is needed.
+4. Test arrows, OK, TiVo and Volume Down. If you use Channels, also test Guide and digits. Hold OK for at least half a second and release to send a held Select. In the mapping editor, choose **OK (hold)** to customize it while leaving Select at its default.
+5. Once both inputs pass the power check, Power toggles the room. Unknown state sends Off. Choose **Room off** or **Ignore** if preferred.
 
 Repeat pairing and assignment for additional remotes. Configure MQTT once per host. Install each bridge independently so it generates its own bridge ID. Removing a CHaRM assignment preserves Bluetooth pairing.
 

@@ -16,9 +16,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
 from .channels import ChannelsClient
-from .const import DOMAIN, STREAMER_APPLE
+from .const import CONF_STREAMER_REMOTE, DOMAIN, STREAMER_APPLE
 
 _LOGGER = logging.getLogger(__name__)
+DEFAULT_SCAN_HOLD_MS = 750
+SCAN_DIRECTIONS = {"fast_forward": "right", "rewind": "left"}
+MAX_SCAN_SECONDS = 10
 DEFAULT_DIGIT_TIMEOUT = 2.0
 MIN_DIGIT_TIMEOUT = 0.5
 MAX_DIGIT_TIMEOUT = 10.0
@@ -285,6 +288,46 @@ class Remotes:
 
         self.hass.async_create_task(send(), "CHaRM physical remote")
 
+    def arm_scan(self, uid, room, binding, button, now):
+        """A release before the timer fires is a tap. Repeats never start tasks."""
+        delay = binding.get("scan_hold_ms", DEFAULT_SCAN_HOLD_MS) / 1000
+        token = (button, now, room)
+        self.held[uid] = token
+
+        def start():
+            if self.held.get(uid) is token:
+                self.hass.async_create_task(scan(), "CHaRM Apple TV scan")
+
+        async def scan():
+            # Keep a single native hold in flight. A lost release must be bounded.
+            if self.held.get(uid) is not token:
+                return
+            # Only a pending press (room in slot 3) can still produce a tap.
+            active = (button, now, None)
+            self.held[uid] = active
+            deadline = now + delay + MAX_SCAN_SECONDS
+            try:
+                while (self.held.get(uid) is active and not self.closed
+                       and self.bindings.get(uid) is binding
+                       and self.rooms().get(room.entry_id) is room
+                       and room.streamer_type == STREAMER_APPLE
+                       and room.active_channels_ip()
+                       and self.hass.loop.time() < deadline):
+                    started = self.hass.loop.time()
+                    await room.call_required(
+                        "remote", "send_command", room.config[CONF_STREAMER_REMOTE],
+                        command=SCAN_DIRECTIONS[button], hold_secs=1,
+                    )
+                    # Some service implementations return before the hold ends.
+                    await asyncio.sleep(max(0, started + 1 - self.hass.loop.time()))
+            except Exception as err:
+                _LOGGER.warning("Apple TV scan failed in %s: %s", room.name, err)
+            finally:
+                if self.held.get(uid) is active:
+                    self.held.pop(uid)
+
+        self.hass.loop.call_later(delay, start)
+
     def show_digits(self, uid, room, binding, digits, timer, delay):
         # tvOS does not display CHaRM's MQTT digits natively. Do not open
         # Channels, delay tuning, or send notifications to other platforms.
@@ -322,7 +365,12 @@ class Remotes:
         if action == "release":
             if self.held.get(uid, (None,))[0] == button:
                 _, start, original = self.held.pop(uid)
-                if button == "select" and original is not None:
+                if button in SCAN_DIRECTIONS and original is not None:
+                    binding = self.bindings.get(uid)
+                    if (binding and self.rooms().get(binding["room"]) is original
+                            and original.active_channels_ip()):
+                        self.enqueue(uid, original, binding, button)
+                elif button == "select" and original is not None:
                     binding = self.bindings.get(uid)
                     elapsed = self.hass.loop.time() - start
                     if (binding and self.rooms().get(binding["room"]) is original
@@ -351,6 +399,8 @@ class Remotes:
         if action == "repeat":
             prior, last, initial = self.held.get(uid, ("", 0, None))
             if prior != button or button in ("select", "power"):
+                return
+            if button in SCAN_DIRECTIONS and initial is room:
                 return
             if initial != context:
                 self.held.pop(uid, None)
@@ -384,6 +434,10 @@ class Remotes:
             self.clear(uid)
             if key == "back":
                 return
+        if (action == "press" and key == button and button in SCAN_DIRECTIONS
+                and room.streamer_type == STREAMER_APPLE and room.active_channels_ip()):
+            self.arm_scan(uid, room, binding, button, now)
+            return
         if key in ACTIONS - {"ignore", "decimal", "clear"} or key.startswith(
             "favorite:"
         ):
@@ -419,6 +473,10 @@ class Remotes:
                         or not math.isfinite(delay)
                         or not MIN_DIGIT_TIMEOUT <= delay <= MAX_DIGIT_TIMEOUT):
                     raise ValueError("Digit timeout must be between 0.5 and 10 seconds.")
+                threshold = msg.get("scan_hold_ms", updated.get(uid, {}).get(
+                    "scan_hold_ms", DEFAULT_SCAN_HOLD_MS))
+                if type(threshold) is not int or not 300 <= threshold <= 2000:
+                    raise ValueError("Hold time must be 300 to 2000 milliseconds.")
                 await self.subscribe()
                 updated[uid] = dict(
                     room=room.entry_id,
@@ -426,6 +484,7 @@ class Remotes:
                     overrides=overrides,
                     numbers=msg["numbers"],
                     digit_timeout=float(delay),
+                    scan_hold_ms=threshold,
                 )
             await self.store.async_save(updated)
             self.bindings = updated
@@ -463,6 +522,7 @@ class Remotes:
         vol.Optional("name", default=""): vol.All(str, vol.Length(max=64)),
         vol.Optional("overrides", default={}): dict,
         vol.Optional("numbers", default=True): bool,
+        vol.Optional("scan_hold_ms"): int,
         vol.Optional("digit_timeout", default=DEFAULT_DIGIT_TIMEOUT): vol.Any(int, float),
     }
 )
