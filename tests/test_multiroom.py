@@ -944,6 +944,39 @@ def test_video_favorite_dispatch_and_visibility():
     assert apple.tune_status == "requested"
 
 
+@pytest.mark.parametrize("adb,expected", [
+    ("remote.kitchen_adb", ("remote", "send_command")),
+    ("media_player.kitchen_adb", ("androidtv", "adb_command")),
+])
+def test_android_youtube_favorite_dispatch_and_visibility(adb, expected):
+    room_type = _room_type()
+    hass = DummyHass()
+    url = "https://youtu.be/dQw4w9WgXcQ?si=share"
+    key = "video:" + url
+    other = "video:https://example.com/video"
+    hass.data["charm"]["household"] = {
+        "household_favorites": f"Yule Log|{key}\nOther|{other}"
+    }
+    room = room_type(hass, "kitchen", "entry", {
+        "name": "Kitchen", "favorites_mode": "inherit",
+        "streamer_type": "android_tv", "streamer_media": "media_player.kitchen",
+        "streamer_remote": "remote.kitchen", "android_adb_media": adb,
+    })
+    assert room.favorites == [{"name": "Yule Log", "number": key}]
+    with pytest.raises(Exception, match="YouTube link"):
+        asyncio.run(room.async_tune(other))
+    assert not hass.services.calls
+    asyncio.run(room.async_tune(key))
+    assert hass.services.calls[-1] == (*expected, {
+        "entity_id": adb,
+        "command": "am start -W -a android.intent.action.VIEW "
+                   "-d 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' -p com.google.android.youtube.tv",
+    })
+    assert room.tune_status == "requested"
+    assert room.last_channel is None
+
+
+
 def test_xfinity_cold_launch_superseded_by_a_new_tune():
     room_type = _room_type()
     hass = DummyHass()

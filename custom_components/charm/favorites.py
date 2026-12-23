@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import shlex
 from urllib.parse import parse_qs, urlsplit
 from collections.abc import Iterable
 
@@ -44,6 +45,36 @@ def apple_video_url(url: str) -> str:
     if not re.fullmatch(r"[a-zA-Z0-9_-]{11}", video_id):
         raise ValueError("Paste a link to a specific YouTube video")
     return f"youtube://watch/{video_id}"
+
+
+def android_youtube_url(url: str) -> str:
+    """Convert a validated YouTube video link to an Android app-link URL."""
+    resolved = apple_video_url(url)
+    if not resolved.startswith("youtube://watch/"):
+        raise ValueError("Android video favorites currently require a YouTube video link")
+    return "https://www.youtube.com/watch?v=" + resolved.removeprefix("youtube://watch/")
+
+
+def android_youtube_command(url: str) -> str:
+    """Launch only the known YouTube app with a canonical, validated video ID."""
+    # Canonical URL contains only a fixed prefix and an 11-character safe ID.
+    return ("am start -W -a android.intent.action.VIEW "
+            f"-d {shlex.quote(android_youtube_url(url))} -p com.google.android.youtube.tv")
+
+
+def supports_video_favorite(config: dict, number: str) -> bool:
+    if not number.startswith("video:"):
+        return True
+    if config.get("streamer_type") == "apple_tv":
+        return True
+    if (config.get("streamer_type") not in {"android_tv", "integrated_android_tv"}
+            or not config.get("android_adb_media")):
+        return False
+    try:
+        android_youtube_url(number[6:])
+    except ValueError:
+        return False
+    return True
 
 
 def normalize_tuning_id(value: str | int) -> str:

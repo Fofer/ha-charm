@@ -155,3 +155,24 @@ def test_aliases_preserved_in_superset_unless_conflicting():
     assert module.household_favorite_superset(["Fox|1110|aliases=360", "Other|360"]) == "Fox|1110\nOther|360"
     with pytest.raises(ValueError):
         module.add_quick_favorite("Fox|1110|aliases=360", "Other", "360")
+
+
+def test_android_youtube_link_validation_and_shell_safety():
+    for url in (
+        "https://youtu.be/dQw4w9WgXcQ?si=share",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ&feature=share",
+        "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+        "https://www.youtube.com/live/dQw4w9WgXcQ",
+    ):
+        assert module.android_youtube_url(url) == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+        assert module.android_youtube_command(url).endswith(
+            "-d 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' -p com.google.android.youtube.tv"
+        )
+    for bad in (
+        "https://example.com/video",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ%3Btouch",
+        "https://www.youtube.com.evil/watch?v=dQw4w9WgXcQ",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ;id",
+    ):
+        with pytest.raises(ValueError):
+            module.android_youtube_command(bad)

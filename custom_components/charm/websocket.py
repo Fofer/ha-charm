@@ -84,6 +84,7 @@ def _editor_payload(data, settings):
         "xfinity_count": len(xfinity),
         "household_favorites": parse_favorites(settings.get("household_favorites", "")),
         "rooms": [{"id": r.room_id, "name": r.name, "entry_id": r.entry_id, "type": r.streamer_type,
+                   "android_adb_launcher": bool(r.config.get("android_adb_media")),
                    "mode": r.config.get("favorites_mode", "custom"),
                    "favorites": parse_favorites(r.config.get("favorites", ""))}
                   for r in data["rooms"].values()],

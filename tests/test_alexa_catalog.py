@@ -180,3 +180,16 @@ def test_sleep_upgrade_keeps_existing_controls_and_favorites():
     ]
     assert module.append_missing_controls(updated) == updated
     assert updated == entries
+
+
+def test_new_youtube_scene_targets_capable_android_and_apple_rooms():
+    video = {"name": "Yule Log", "number": "video:https://youtu.be/dQw4w9WgXcQ"}
+    rooms = {
+        "apple": SimpleNamespace(streamer_type="apple_tv", favorites=[]),
+        "kitchen": SimpleNamespace(streamer_type="android_tv", favorites=[],
+                                  supports_video_favorite=lambda number: number == video["number"]),
+        "no_adb": SimpleNamespace(streamer_type="android_tv", favorites=[]),
+    }
+    intents, _ = module.build_voice_catalog(rooms, [video])
+    scene = next(i for i in intents if i.name == "CHaRM Watch Yule Log")
+    assert scene.room_channels == (("apple", video["number"]), ("kitchen", video["number"]))

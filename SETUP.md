@@ -223,7 +223,7 @@ I could wire that together in Home Assistant with scripts, scenes, automations a
 | Home Assistant automations | Use CHaRM actions to tune a channel, start playback or turn off a room from an existing automation. |
 | TiVo peanut remote | Assign a remote to one TV. Its buttons stay with that room even when someone uses the dashboard to control another TV. |
 
-A favorite can tune Channels DVR or open a station in DIRECTV or Xfinity Stream. On Apple TV, you can also save a YouTube video as a favorite. Each provider needs its own signed-in app and subscription where required.
+A favorite can tune Channels DVR or open a station in DIRECTV or Xfinity Stream. On Apple TV and Android TV with a configured ADB launcher, you can also save a YouTube video as a favorite. Each provider needs its own signed-in app and subscription where required.
 
 [![CHaRM dashboard with room selection, Apple TV controls and Channels DVR favorites](charm-desktop-remote.png)](#screenshots)
 
@@ -343,11 +343,13 @@ Apple TV launches native links through its Home Assistant integration. Android /
 
 A successful launch request does not prove that the intended channel is playing. CHaRM uses explicit channel metadata for favorite highlighting when available; otherwise it distinguishes the last request from confirmed playback. **Watch LIVE and the numeric keypad remain Channels DVR controls.**
 
-## Apple TV video favorites
+<a name="apple-tv-video-favorites"></a>
 
-In CHaRM settings, open **Channel & video favorites**, choose **Household** or an individual Apple TV, and find **Add an Apple TV video favorite** below the channel browser. Enter a name such as **Dog TV**, paste the aquarium video's YouTube share link, choose **Add video favorite**, then **Save remote favorites**. With Alexa scenes enabled, saving with automatic publishing checked also creates a Watch scene for the video on Apple TV rooms. Tap the favorite on the room remote to wake the room and open the video.
+## Video favorites on Apple TV and Android TV
 
-Other HTTP and HTTPS video links are passed to Apple TV as entered. Opening a title and starting playback depend on the installed app. Household video favorites appear in Apple TV rooms that inherit or extend the household list.
+In CHaRM settings, open **Channel & video favorites**, choose **Household** or an individual supported TV, and find **Add a video favorite** below the channel browser. Enter a name such as **Dog TV**, paste the aquarium video's YouTube share link, choose **Add video favorite**, then **Save remote favorites**. With Alexa scenes enabled, saving with automatic publishing checked also creates a Watch scene for new video favorites on supported rooms. Tap the favorite on the room remote to wake the room and open the video.
+
+Other HTTP and HTTPS video links are passed to Apple TV as entered. Opening a title and starting playback depend on the installed app. Household YouTube favorites appear in Apple TV and ADB-configured Android/Google TV rooms that inherit or extend the household list. Other web video links remain Apple TV only. Android launches the installed YouTube app via ADB; launch acceptance is not proof of playback. Existing Alexa scene mappings are preserved.
 
 ## Install with HACS
 

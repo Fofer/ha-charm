@@ -45,7 +45,9 @@ from .const import (
     STREAMER_APPLE,
     STREAMER_ANDROID,
 )
-from .favorites import apple_video_url, normalize_channel, parse_favorites, numeric_aliases, resolve_numeric_alias
+from .favorites import (apple_video_url, android_youtube_command, normalize_channel,
+                        parse_favorites, numeric_aliases, resolve_numeric_alias,
+                        supports_video_favorite)
 from .directv import catalog_for_settings, directv_adb_command, directv_url, normalize_callsign
 from .xfinity import catalog_for_settings as xfinity_catalog, normalize_tuning_id as normalize_xfinity, xfinity_adb_command, xfinity_url
 from .household import effective_favorites, room_favorites_mode
@@ -114,6 +116,9 @@ class CharmRoom:
     def is_integrated(self) -> bool:
         return self.streamer_type == STREAMER_INTEGRATED
 
+    def supports_video_favorite(self, number: str) -> bool:
+        return supports_video_favorite(self.config, number)
+
     @property
     def favorites(self) -> list[dict[str, str]]:
         # Resolve the shared favorites dynamically rather than copying them.
@@ -124,9 +129,7 @@ class CharmRoom:
         for provider in ("directv", "xfinity"):
             if not native or not (household or {}).get(provider + "_enabled"):
                 favorites = [fav for fav in favorites if not fav["number"].startswith(provider + ":")]
-        if self.streamer_type != STREAMER_APPLE:
-            favorites = [fav for fav in favorites if not fav["number"].startswith("video:")]
-        return favorites
+        return [fav for fav in favorites if self.supports_video_favorite(fav["number"])]
 
     @property
     def observed(self) -> bool | None:
@@ -737,10 +740,15 @@ class CharmRoom:
         commands. Unrelated rooms remain independent.
         """
         if str(channel).startswith("video:"):
-            if self.streamer_type != STREAMER_APPLE:
-                raise HomeAssistantError("Video link favorites require an Apple TV room")
+            if not self.supports_video_favorite(channel):
+                raise HomeAssistantError(
+                    "Video favorites require an Apple TV or a YouTube link and Android ADB launcher"
+                )
             url = apple_video_url(channel[6:])
-            await self._async_native_link("Video link", url)
+            await self._async_native_link(
+                "Video link", url,
+                android_command=lambda: android_youtube_command(channel[6:]),
+            )
             return
         if str(channel).startswith("directv:"):
             await self.async_tune_directv(str(channel)[8:])
@@ -953,7 +961,7 @@ class CharmRoom:
                     else:
                         adb = self.config.get(CONF_ANDROID_ADB_MEDIA)
                         if not adb or android_command is None:
-                            raise HomeAssistantError("Xfinity requires an Android ADB entity")
+                            raise HomeAssistantError(f"{label} requires an Android ADB entity")
                         self.validate_adb_launcher(adb)
                         command = android_command()
                         if adb.startswith("remote."):

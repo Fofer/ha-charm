@@ -29,7 +29,7 @@ CHaRM is not plug-and-play. The complete physical-remote setup takes some Home A
 - **Keep your TiVo remote.** Use supported full-size Bluetooth TiVo VOX (S6V) and LUX (S6V-BL) remotes for navigation, playback, numbers, power and volume. No TiVo DVR is required.
 - **Watch live TV and recordings.** With Channels DVR, open the guide, tune by channel number, skip commercials where markers are available and use supported playback controls.
 - **Keep familiar channel numbers.** A single Channels favorite can accept alternate numbers: for example, Fox News at 1110 or 360, without adding a second guide entry.
-- **Use modern streaming apps.** Navigate installed apps with the same remote. On supported devices, favorites can open native DIRECTV or Xfinity Stream stations. Each service requires its own account when applicable.
+- **Use modern streaming apps.** Navigate installed apps with the same remote. On supported devices, favorites can open native DIRECTV or Xfinity Stream stations. Save direct YouTube video links as favorites on Apple TV or Android TV with ADB. Each service requires its own account when applicable.
 - **Access more than the basic remote controls.** Hold OK for supported app menus, including Multiview in Channels on Apple TV. Hold rewind or fast-forward to scan in Channels on supported Apple TV configurations.
 - **Use your phone, too.** Open a room's CHaRM remote, save a home-screen shortcut and set a sleep timer.
 - **Control the whole home.** Assign physical remotes to rooms, share favorites, adjust the right audio device and optionally use room-aware Alexa routines.

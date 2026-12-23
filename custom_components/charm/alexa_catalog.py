@@ -68,7 +68,12 @@ def _name_key(name: str) -> str:
 
 
 def supports_favorite(room, number):
-    return not number.startswith("video:") or getattr(room, "streamer_type", None) == "apple_tv"
+    if not number.startswith("video:"):
+        return True
+    capability = getattr(room, "supports_video_favorite", None)
+    if callable(capability):
+        return capability(number)
+    return getattr(room, "streamer_type", None) == "apple_tv"
 
 
 def build_voice_catalog(
@@ -159,6 +164,8 @@ def build_voice_catalog(
 def snapshot_intents(rooms, household, entries, slugify, effective_favorites):
     """Build the legacy catalog from configured rooms, not startup order."""
     from types import SimpleNamespace
+    from functools import partial
+    from .favorites import supports_video_favorite
     all_rooms = dict(rooms)
     for entry in entries:
         cfg = {**entry.data, **entry.options}
@@ -170,7 +177,8 @@ def snapshot_intents(rooms, household, entries, slugify, effective_favorites):
             continue
         if cfg.get("name"):
             all_rooms[slugify(cfg["name"])] = SimpleNamespace(
-                streamer_type=cfg.get("streamer_type"), favorites=effective_favorites(cfg, household)
+                streamer_type=cfg.get("streamer_type"), favorites=effective_favorites(cfg, household),
+                supports_video_favorite=partial(supports_video_favorite, cfg)
             )
     from .favorites import parse_favorites
     return build_voice_catalog(all_rooms, parse_favorites(
