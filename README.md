@@ -38,7 +38,13 @@ CHaRM builds on existing Home Assistant integrations. Exact controls, metadata, 
 
 ## Screenshots
 
-These are existing screenshots from an earlier release (v0.2.0a35), not a complete picture of the latest features.
+### Favorites from different sources, all in one place
+
+In my media room, the same favorites screen includes over-the-air (OTA) channels, TV Everywhere (TVE) and PrismCast channels through Channels DVR, and direct links to YouTube videos (even our holiday Yule log). Tap a favorite and CHaRM takes care of getting you there, without having to remember which source or app carries it.
+
+<img src="charm-mobile-favorites.jpg" alt="CHaRM mobile favorites with local OTA channels, TVE and PrismCast channels, direct YouTube video shortcuts and streaming apps" width="390">
+
+The remaining screenshots are from an earlier release (v0.2.0a35).
 
 ### Desktop remote and channel favorites
 
