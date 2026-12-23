@@ -12,6 +12,7 @@ if [[ ${1:-} == --upgrade-vendor || ${1:-} == --upgrade ]]; then
     systemctl is-active --quiet charm-remote
     cmp 69-charm-remote.rules "$rules/69-charm-remote.rules"
     cmp 99-charm-remote.rules "$rules/99-charm-remote.rules" 2>/dev/null >/dev/null ||
+        cmp <(head -n 4 99-charm-remote.rules) "$rules/99-charm-remote.rules" ||
         cmp <(head -n 2 99-charm-remote.rules) "$rules/99-charm-remote.rules" ||
         { echo "Unexpected power rules. Use the normal disconnected install."; exit 1; }
     udevadm verify 69-charm-remote.rules 99-charm-remote.rules
@@ -19,7 +20,7 @@ if [[ ${1:-} == --upgrade-vendor || ${1:-} == --upgrade ]]; then
     install -m 0644 99-charm-remote.rules "$rules/"
     udevadm control --reload-rules
     for dev in /sys/class/hidraw/hidraw*; do
-        if grep -qix 'HID_ID=0005:00000471:00001204' "$dev/device/uevent" 2>/dev/null; then
+        if grep -Eqix 'HID_ID=0005:00000471:0000120[46]' "$dev/device/uevent" 2>/dev/null; then
             udevadm trigger --action=change --settle "$dev"
         fi
     done

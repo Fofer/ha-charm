@@ -19,7 +19,7 @@ import tempfile
 import time
 import uuid
 
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 CONFIG = Path("/etc/charm-remote/config.json")
 SYS = Path("/sys/class/input")
 EVENT = struct.Struct("@llHHi")
@@ -118,7 +118,7 @@ def raw_nodes(remotes):
             props = dict(line.split("=", 1) for line in lines if "=" in line)
             address = props.get("HID_UNIQ", "").upper()
             if (address in remotes and
-                    props.get("HID_ID", "").upper() == "0005:00000471:00001204" and
+                    props.get("HID_ID", "").upper() in ("0005:00000471:00001204", "0005:00000471:00001206") and
                     props.get("HID_NAME", "").startswith("TiVo_S6V_Remote")):
                 yield Path("/dev") / path.name, address
         except OSError:
@@ -447,6 +447,8 @@ def pair(c, target):
         agent.sendline("scan le")
         stage = "scanning for the remote"
         with drain_scan(agent):
+            print("IMPORTANT: Temporarily unplug nearby TiVo DVRs before pairing.")
+            print("A powered TiVo may compete for the remote\'s Bluetooth connection.")
             print("Hold TiVo + Back until red, then release. Look for flashing amber.")
             print("For an already paired remote, tap 2 instead.")
             for _ in range(45):

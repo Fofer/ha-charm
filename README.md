@@ -4,7 +4,7 @@
 
 **CHaRM (Channels Home Automation Remote Manager)** is an open-source, whole-home TV remote for Home Assistant. Control Apple TV, Android TV and Google TV from one dashboard, with live channel tuning, shared favorites, room-aware Alexa voice commands, power, volume and playback controls. **Channels DVR is optional.** Configure each room once, then control it from your phone, Home Assistant automations or a [TiVo VOX Bluetooth remote](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr).
 
-Use CHaRM as a universal TV remote, a dedicated remote control for each room, or a TiVo replacement alongside Channels DVR. The optional Raspberry Pi remote bridge supports the full-size TiVo VOX S6V peanut remote, including numeric channel entry and on-screen channel numbers in Channels on Apple TV. No TiVo DVR is required.
+Use CHaRM as a universal TV remote, a dedicated remote control for each room, or a TiVo replacement alongside Channels DVR. The optional Raspberry Pi remote bridge supports the full-size TiVo VOX (S6V) and backlit TiVo LUX (S6V-BL) peanut remotes, including numeric channel entry and on-screen channel numbers in Channels on Apple TV. No TiVo DVR is required.
 
 [![GitHub release](https://img.shields.io/github/v/release/srhunt-cyber/ha-charm)](https://github.com/srhunt-cyber/ha-charm/releases) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://www.hacs.xyz/)
 
@@ -14,7 +14,7 @@ Use CHaRM as a universal TV remote, a dedicated remote control for each room, or
 
 ### Looking for a TiVo replacement?
 
-Channels DVR, a supported streaming device and CHaRM can form a modern alternative to a TiVo DVR and TiVo Mini setup. Channels DVR supplies live TV, recordings and its own guide; CHaRM provides a unified remote, familiar channel numbers, shared favorites, TV/receiver controls and optional TiVo VOX remote support. CHaRM itself is not a DVR and does not provide TV channels or subscriptions. [Start with the installation guide](#complete-installation-guide--start-here).
+Channels DVR, a supported streaming device and CHaRM can form a modern alternative to a TiVo DVR and TiVo Mini setup. Channels DVR supplies live TV, recordings and its own guide; CHaRM provides a unified remote, familiar channel numbers, shared favorites, TV/receiver controls and optional TiVo VOX and LUX remote support. CHaRM itself is not a DVR and does not provide TV channels or subscriptions. [Start with the installation guide](#complete-installation-guide--start-here).
 
 ### Is there a Channels DVR Home Assistant (HA) integration?
 
@@ -22,7 +22,7 @@ Yes. CHaRM is an unofficial custom Home Assistant integration available through 
 
 ### Can I use a TiVo peanut remote with Apple TV 4K?
 
-Yes, the supported full-size TiVo VOX S6V peanut remote can control Apple TV through CHaRM and the optional Bluetooth remote bridge on a Raspberry Pi or compatible Linux host. It does not need to pair directly to Apple TV, and a TiVo DVR is not required. With Channels DVR, its Guide, Live TV and number buttons can control Channels, including on-screen numeric channel entry and configurable timing. Other TiVo remote models are not yet verified. [See the TiVo peanut remote setup](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr).
+Yes, the supported full-size TiVo VOX (S6V) and backlit LUX (S6V-BL) peanut remotes can control Apple TV through CHaRM and the optional Bluetooth remote bridge on a Raspberry Pi or compatible Linux host. It does not need to pair directly to Apple TV, and a TiVo DVR is not required. With Channels DVR, its Guide, Live TV and number buttons can control Channels, including on-screen numeric channel entry and configurable timing. Other TiVo remote models are not yet verified. [See the TiVo peanut remote setup](#use-a-tivo-remote-with-apple-tv-with-or-without-channels-dvr).
 
 ## Complete installation guide — start here
 
@@ -35,7 +35,7 @@ New to CHaRM? Start with one TV. You can add the dashboard, voice control, physi
 | Phone/tablet dashboard, room-specific TV controls, channel favorites and sleep timers | CHaRM in Home Assistant and the relevant TV integrations | No |
 | Room-aware Alexa or Home Assistant automations | CHaRM; optional Alexa integration and routines for voice control | No |
 | Live channels, guide and numeric tuning | CHaRM + your existing Channels DVR server and its client app | No for the dashboard |
-| Full-size TiVo VOX S6V Bluetooth remote | CHaRM + CHaRM Remote Bridge on Bluetooth-capable Linux + MQTT | A Linux host with Bluetooth and MQTT |
+| Full-size TiVo VOX S6V or LUX S6V-BL Bluetooth remote | CHaRM + CHaRM Remote Bridge on Bluetooth-capable Linux + MQTT | A Linux host with Bluetooth and MQTT |
 | Extra Android Channels playback, storage, accessibility or recovery monitoring | Separate Channels Android MQTT companion on Linux + MQTT | One Linux host and MQTT, no Bluetooth required |
 
 **One household, one broker.** The first helper Pi can host both independent Linux services. It can also host a standalone MQTT broker if you do not have one elsewhere. A Pi 4 or Pi 5 is a sensible starting choice for combined services; a Pi Zero 2 W is a tested low-cost Bluetooth bridge option. Running both helpers together on a Zero 2 W has not been specifically verified. A Linux PC, VM (with Bluetooth passed through for the remote bridge), or an existing suitable host can also work. Android monitoring does not need a separate Pi for each streamer.
@@ -46,7 +46,7 @@ Home Assistant server
   Mosquitto broker (optional: when installed here)
             | local network / MQTT |
 First helper Pi (Raspberry Pi OS Lite / Debian Linux)
-  CHaRM Remote Bridge  -- Bluetooth --> TiVo VOX S6V remote(s)
+  CHaRM Remote Bridge  -- Bluetooth --> TiVo VOX or LUX remote(s)
   Channels Android MQTT -- LAN -------> all monitored Android clients
   Mosquitto broker (alternative: only if no existing broker)
             |
@@ -131,7 +131,7 @@ Reserve the Pi's LAN IP in your router, keep it powered, and record its hostname
 
 ### 5. Install the Bluetooth remote bridge (optional)
 
-Use the [Remote Bridge install guide](bridge/README.md#install-the-bridge), which includes the exact installer commands, Bluetooth pairing and input power protection. The full-size TiVo VOX S6V is the supported model, not every TiVo remote. On a fresh Pi, install before pairing. Existing users should use the [upgrade path](bridge/README.md#upgrade).
+Use the [Remote Bridge install guide](bridge/README.md#install-the-bridge), which includes the exact installer commands, Bluetooth pairing and input power protection. The supported models are the full-size TiVo VOX (S6V) and backlit LUX (S6V-BL), not every TiVo remote. On a fresh Pi, install before pairing. Temporarily unplug nearby TiVo DVRs when safe so they cannot compete for the remote during Bluetooth pairing. Existing users should use the [upgrade path](bridge/README.md#upgrade).
 
 For a fresh helper host, the documented installer is:
 
@@ -229,7 +229,7 @@ A favorite can tune Channels DVR or open a station in DIRECTV or Xfinity Stream.
 
 I missed the feel of the full-size TiVo peanut remote when I switched to Apple TV. Now I tap the TiVo button from the couch and both the TV and Apple TV wake up. I can browse apps with the arrows, pause with a dedicated button and adjust the receiver volume without switching remotes. I don't even have to point it at the equipment closet.
 
-**You can use the TiVo VOX S6V with Apple TV without a TiVo box, Channels app or DVR server.** Pair it over Bluetooth with a Linux host, then assign it to an Apple TV room in CHaRM. The bridge sends button presses to Home Assistant over MQTT.
+**You can use the TiVo VOX S6V or LUX S6V-BL with Apple TV without a TiVo box, Channels app or DVR server.** Pair it over Bluetooth with a Linux host, then assign it to an Apple TV room in CHaRM. The bridge sends button presses to Home Assistant over MQTT.
 
 | What you want to do | What you need |
 | --- | --- |
@@ -248,9 +248,9 @@ I missed the feel of the full-size TiVo peanut remote when I switched to Apple T
 **Which version do I need?**
 
 - **[Stable release](https://github.com/srhunt-cyber/ha-charm/releases/latest)** for dashboard, favorites, Alexa and automation control. No Bluetooth bridge or MQTT required for these features.
-- **[CHaRM v0.3.3 or later](https://github.com/srhunt-cyber/ha-charm/releases/latest)** plus **[Remote Bridge 0.1.4](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the S6V. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
+- **[CHaRM v0.3.3 or later](https://github.com/srhunt-cyber/ha-charm/releases/latest)** plus **[Remote Bridge 0.1.5](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge)** for the VOX and LUX. The remote pairs with a Bluetooth Linux host that sends button events over MQTT. Home Assistant routes them to the assigned room. No TiVo DVR is required.
 
-Start with [one working room](#install-with-hacs), then follow the [bridge installation and pairing guide](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). **Verify the Linux power guard before pressing Power.** The full-size S6V has also controlled a family room Apple TV through a [Raspberry Pi Zero 2 W on Wi-Fi](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge#raspberry-pi-zero-2-w-quick-start). The smaller TiVo Stream 4K remote remains unverified.
+Start with [one working room](#install-with-hacs), then follow the [bridge installation and pairing guide](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). **Verify the Linux power guard before pressing Power.** The full-size S6V has also controlled a family room Apple TV through a [Raspberry Pi Zero 2 W on Wi-Fi](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge#raspberry-pi-zero-2-w-quick-start). The backlit LUX was verified on a Pi Zero 2 W controlling an Android TV streamer after a clean bridge reinstall, with a successful first-attempt pairing and Ethernet/MQTT control. The smaller TiVo Stream 4K remote remains unverified.
 
 ## Optional receiver volume batching
 
@@ -275,7 +275,7 @@ The optional [CHaRM Remote Bridge](https://github.com/srhunt-cyber/ha-charm/tree
 1. Pair the TiVo S6V on the Linux host using the bridge instructions. On a fresh install, the bridge configures Bluetooth. Check that `ExchangeMTU = 64` is set under `[GATT]` and run `sudo charm-remote status`. **Keep off Power until protection is verified for both key devices.** Without the input guard, Linux can shut down the host. Confirm the guard is present and logind has no open handle.
 2. Connect Home Assistant and the bridge to the same trusted MQTT broker. Check for live button events on `charm/bridge/+/remote/+/event`. The HA discovery prefix can stay unchanged. Restrict publishing to trusted bridges. Anyone who can publish matching messages can operate an assigned TV.
 3. Install the stable release, restart Home Assistant and reload the CHaRM panel. As an administrator, open the remote icon beside settings, select **Add remote** and tap **2** once on an unassigned remote within 20 seconds. Choose a television and give the remote a name.
-4. Select **Save remote**. Existing assignments also inherit the S6V defaults. The four vendor keys (TiVo, Live TV and both thumbs) require [bridge 0.1.2 or later](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). No pairing or learning is needed again for an assigned remote.
+4. Select **Save remote**. Existing assignments also inherit the S6V defaults. The four vendor keys (TiVo, Live TV and both thumbs) require [bridge 0.1.2 or later (VOX), or 0.1.5 or later (LUX)](https://github.com/srhunt-cyber/ha-charm/tree/main/bridge). No pairing or learning is needed again for an assigned remote.
 5. Select a named button to override its default, or use **Learn button** for an unknown key. **Default** restores the built-in mapping. **Copy shortcuts from** appears after selecting a TV if another remote has overrides. It adds only missing overrides and skips favorites unavailable on the destination TV. Review and save. Each copy remains independent. **Unassign remote** preserves Bluetooth pairing.
 
 | Buttons | Default behavior |
