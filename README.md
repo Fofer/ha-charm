@@ -82,6 +82,8 @@ The Home Assistant and Channels DVR servers do not need to be separate physical 
 
 ## Complete installation guide — start here
 
+**Already using Home Assistant and Channels DVR?** Getting started with CHaRM is relatively straightforward: install the integration and configure one television. If Home Assistant is new to you, expect a steeper learning curve, particularly when adding a physical remote. The good news is that you'll be building a foundation you can use for much more than controlling your television. The step-by-step guide and AI companion prompt below can help you get started.
+
 Don't try to install everything at once. The [complete installation and reference guide](SETUP.md#complete-installation-guide--start-here) walks through the steps below, with checkpoints and troubleshooting.
 
 1. **Get your television working.** Connect your Apple TV or Android/Google TV device. If you want DVR features, install [Channels DVR](https://getchannels.com/dvr/) and test its client app.
