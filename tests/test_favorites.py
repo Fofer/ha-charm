@@ -116,3 +116,42 @@ def test_custom_web_video_links():
     for invalid in ("file:///tmp/movie", "https://", "https://youtu.be/", "https://youtube.com/watch?v=bad"):
         with pytest.raises(ValueError):
             module.parse_favorites("Dog TV|video:" + invalid)
+
+
+def test_alias_roundtrip_and_resolution():
+    rows = module.parse_favorites("Fox News|1110|aliases=360, 5.2\nCBS|2.1")
+    assert rows[0]["aliases"] == "360,5.2"
+    assert module.resolve_numeric_alias("360", rows) == "1110"
+    assert module.resolve_numeric_alias("1110", rows) == "1110"
+    assert module.resolve_numeric_alias("5.2", rows) == "1110"
+    assert module.resolve_numeric_alias("999", rows) == "999"
+    assert module.serialize_favorites(rows) == "Fox News|1110|aliases=360,5.2\nCBS|2.1"
+
+@pytest.mark.parametrize("bad", [
+    "Fox|1110|aliases=1110", "Fox|1110|aliases=360,360",
+    "Fox|1110|aliases=360\nOther|360",
+    "Other|360\nFox|1110|aliases=360",
+    "Fox|1110|aliases=360\nOther|222|aliases=360",
+    "Fox|1110|aliases=abc", "Fox|1110|aliases=360,",
+    "Movie|video:https://example.com/a|aliases=360",
+])
+def test_alias_collisions_and_bad_numbers_rejected(bad):
+    with pytest.raises(ValueError):
+        module.parse_favorites(bad)
+
+
+def test_combined_list_alias_collision_is_not_silently_routed():
+    rows = module.parse_favorites("Fox|1110|aliases=360") + module.parse_favorites("Other|900|aliases=360")
+    with pytest.raises(ValueError):
+        module.validate_numeric_aliases(rows)
+    with pytest.raises(ValueError):
+        module.resolve_numeric_alias("360", rows)
+    primary = module.parse_favorites("Other|360")
+    assert module.resolve_numeric_alias("360", rows[:1] + primary) == "360"
+
+
+def test_aliases_preserved_in_superset_unless_conflicting():
+    assert module.household_favorite_superset(["Fox|1110|aliases=360", "Fox|1110"]) == "Fox|1110|aliases=360"
+    assert module.household_favorite_superset(["Fox|1110|aliases=360", "Other|360"]) == "Fox|1110\nOther|360"
+    with pytest.raises(ValueError):
+        module.add_quick_favorite("Fox|1110|aliases=360", "Other", "360")

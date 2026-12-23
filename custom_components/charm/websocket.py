@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Any
 import logging
 import voluptuous as vol
-from .favorites import parse_favorites, normalize_tuning_id, voice_label
+from .favorites import parse_favorites, normalize_tuning_id, voice_label, serialize_favorites, validate_numeric_aliases
 from .alexa_catalog import serialize_intents
 from .dvr_catalog import server_url
 from .directv import catalog_for_settings, import_catalog, normalize_callsign
 from .xfinity import catalog_for_settings as xfinity_catalog, import_catalog as import_xfinity, tuning_id as xfinity_id
 import json
-from .household import is_household_entry
+from .household import is_household_entry, effective_favorites
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
@@ -180,11 +180,12 @@ async def ws_save_favorites(hass, connection, msg):
         if not all(isinstance(item, dict) and isinstance(item.get("name"), str)
                    and isinstance(item.get("number"), str) for item in rows):
             raise ValueError("Invalid favorite entries.")
-        text = "\n".join(item["name"] + "|" + item["number"] for item in rows)
-        if len(parse_favorites(text)) != len(rows):
-            raise ValueError("Invalid favorite entries.")
+        text = serialize_favorites(rows)
         target = msg["target"]
         if target == "household":
+            proposed = {**settings, "household_favorites": text}
+            for room in data["rooms"].values():
+                validate_numeric_aliases(effective_favorites(room.config, proposed))
             manager = data.get("alexa_scene_manager")
             if manager and msg.get("auto_voice", True):
                 old_names = {" ".join(voice_label(item).split()).casefold() for item in parse_favorites(settings.get("household_favorites", ""))}
@@ -199,6 +200,8 @@ async def ws_save_favorites(hass, connection, msg):
                 raise ValueError("Unknown television.")
             room_entry = hass.config_entries.async_get_entry(room.entry_id)
             mode = msg.get("mode", "custom")
+            validate_numeric_aliases(effective_favorites(
+                {**room.config, "favorites": text, "favorites_mode": mode}, settings))
             options = {**room_entry.options, "favorites": text, "favorites_mode": mode}
             hass.config_entries.async_update_entry(room_entry, options=options)
             room.config.update({"favorites": text, "favorites_mode": mode})

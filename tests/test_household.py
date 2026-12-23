@@ -89,3 +89,10 @@ def test_household_entry_identity_and_public_ui_settings_only():
     assert model.public_household_settings(None) == {
         "interface_mode": "auto", "configured": False, "favorites_position": "bottom",
     }
+
+
+def test_aliases_follow_effective_room_favorites():
+    house = {"household_favorites": "Fox|1110|aliases=360"}
+    assert model.effective_favorites({"favorites_mode": "inherit"}, house)[0]["aliases"] == "360"
+    assert model.effective_favorites({"favorites_mode": "extend", "favorites": "CBS|2.1"}, house)[0]["aliases"] == "360"
+    assert model.effective_favorites({"favorites_mode": "custom", "favorites": "Other|360"}, house) == [{"name": "Other", "number": "360"}]

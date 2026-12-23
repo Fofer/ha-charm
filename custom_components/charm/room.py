@@ -45,7 +45,7 @@ from .const import (
     STREAMER_APPLE,
     STREAMER_ANDROID,
 )
-from .favorites import apple_video_url, normalize_channel, parse_favorites
+from .favorites import apple_video_url, normalize_channel, parse_favorites, numeric_aliases, resolve_numeric_alias
 from .directv import catalog_for_settings, directv_adb_command, directv_url, normalize_callsign
 from .xfinity import catalog_for_settings as xfinity_catalog, normalize_tuning_id as normalize_xfinity, xfinity_adb_command, xfinity_url
 from .household import effective_favorites, room_favorites_mode
@@ -162,11 +162,9 @@ class CharmRoom:
             channels = self.dvr_channels()
         if favorites is None:
             favorites = self.favorites
-        return sorted({
-            str(row["number"])
-            for rows in (channels, favorites) for row in rows
-            if len(str(row["number"])) <= 2 and str(row["number"]).isdigit()
-        })
+        numbers = {str(row["number"]) for rows in (channels, favorites) for row in rows}
+        numbers.update(alias for row in favorites for alias in numeric_aliases(row))
+        return sorted(number for number in numbers if len(number) <= 2 and number.isdigit())
 
     def as_dict(self) -> dict[str, Any]:
         data = self.hass.data.get("charm", {})
@@ -750,7 +748,7 @@ class CharmRoom:
         if str(channel).startswith("xfinity:"):
             await self.async_tune_xfinity(str(channel))
             return
-        number = normalize_channel(channel)
+        number = resolve_numeric_alias(normalize_channel(channel), self.favorites)
         current = asyncio.current_task()
         previous = self._active_tune_task
         if previous is not None and previous is not current and not previous.done():

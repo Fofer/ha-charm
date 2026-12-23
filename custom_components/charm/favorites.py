@@ -69,8 +69,50 @@ def voice_label(item: dict[str, str]) -> str:
     return name
 
 
+def numeric_aliases(item: dict[str, str]) -> list[str]:
+    return item.get("aliases", "").split(",") if item.get("aliases") else []
+
+
+def validate_numeric_aliases(rows: Iterable[dict[str, str]]) -> None:
+    """An alias may not shadow any favorite's canonical number or another alias."""
+    rows = list(rows)
+    primary = {row["number"] for row in rows}
+    seen: set[str] = set()
+    for row in rows:
+        for alias in numeric_aliases(row):
+            if alias in primary or alias in seen:
+                raise ValueError(f"Channel alias {alias} conflicts with a favorite channel or alias")
+            seen.add(alias)
+
+
+def resolve_numeric_alias(number: str, rows: Iterable[dict[str, str]]) -> str:
+    """Resolve safely even if legacy room/household lists were merged outside the editor."""
+    rows = list(rows)
+    if any(row["number"] == number for row in rows):
+        return number
+    targets = {row["number"] for row in rows if number in numeric_aliases(row)}
+    if len(targets) > 1:
+        raise ValueError(f"Channel alias {number} is ambiguous; edit your favorites")
+    return next(iter(targets), number)
+
+
+def serialize_favorites(rows: Iterable[dict[str, str]]) -> str:
+    """Keep old Name|number syntax; append an optional aliases= field."""
+    lines = []
+    for row in rows:
+        name, number, aliases = row["name"], row["number"], row.get("aliases", "")
+        if not all(isinstance(value, str) and not re.search(r"[|\r\n]", value)
+                   for value in (name, number, aliases)):
+            raise ValueError("Invalid favorite entries")
+        lines.append(f"{name}|{number}" + (f"|aliases={aliases}" if aliases.strip() else ""))
+    text = "\n".join(lines)
+    if len(parse_favorites(text)) != len(lines):
+        raise ValueError("Invalid favorite entries")
+    return text
+
+
 def parse_favorites(content: str) -> list[dict[str, str]]:
-    """Parse editable 'Name|number' lines; keep order and reject duplicates."""
+    """Parse Name|number[|aliases=360,1110] lines; keep order and reject duplicates."""
     result: list[dict[str, str]] = []
     seen: set[str] = set()
     for line_no, raw in enumerate(content.splitlines(), start=1):
@@ -78,9 +120,9 @@ def parse_favorites(content: str) -> list[dict[str, str]]:
         if not line or line.startswith("#"):
             continue
         parts = line.split("|")
-        if len(parts) != 2:
-            raise ValueError(f"Favorites line {line_no}: use Name|number")
-        name, number = (part.strip() for part in parts)
+        if len(parts) not in (2, 3) or (len(parts) == 3 and not parts[2].strip().startswith("aliases=")):
+            raise ValueError(f"Favorites line {line_no}: use Name|number or Name|number|aliases=360,1110")
+        name, number = (part.strip() for part in parts[:2])
         if not NAME_RE.fullmatch(name):
             raise ValueError(f"Favorites line {line_no}: invalid channel name")
         number = normalize_tuning_id(number)
@@ -89,7 +131,16 @@ def parse_favorites(content: str) -> list[dict[str, str]]:
         seen.add(number)
         if len(result) >= 100:
             raise ValueError("Maximum 100 favorites per room")
-        result.append({"name": name, "number": number})
+        item = {"name": name, "number": number}
+        if len(parts) == 3:
+            if not CHANNEL_RE.fullmatch(number):
+                raise ValueError("Channel aliases require a numeric Channels DVR favorite")
+            aliases = [normalize_channel(value) for value in parts[2].strip()[len("aliases="):].split(",")]
+            if len(aliases) > 20:
+                raise ValueError("Maximum 20 channel aliases per favorite")
+            item["aliases"] = ",".join(aliases)
+        result.append(item)
+    validate_numeric_aliases(result)
     return result
 
 
@@ -107,6 +158,7 @@ def household_favorite_superset(contents: Iterable[str]) -> str:
     order: list[str] = []
     names: dict[str, str] = {}
     numbers: dict[str, set[str]] = {}
+    alias_targets: dict[str, set[str]] = {}
     for content in contents:
         if not content:
             continue
@@ -117,6 +169,8 @@ def household_favorite_superset(contents: Iterable[str]) -> str:
                 numbers[key] = set()
                 order.append(key)
             numbers[key].add(favorite["number"])
+            for alias in numeric_aliases(favorite):
+                alias_targets.setdefault(alias, set()).add(favorite["number"])
 
     result: list[str] = []
     used_channels: set[str] = set()
@@ -130,7 +184,14 @@ def household_favorite_superset(contents: Iterable[str]) -> str:
         used_channels.add(number)
         if len(result) == 100:
             break
-    return "\n".join(result)
+    # Carry over only unambiguous aliases; never shadow a selected primary.
+    rows = parse_favorites("\n".join(result))
+    for row in rows:
+        aliases = [alias for alias, targets in alias_targets.items()
+                   if targets == {row["number"]} and alias not in used_channels][:20]
+        if aliases:
+            row["aliases"] = ",".join(aliases)
+    return serialize_favorites(rows)
 
 def add_quick_favorite(content: str, name: str = "", number: str = "") -> str:
     """Add one selector/custom-label favorite to editable text.
@@ -150,9 +211,11 @@ def add_quick_favorite(content: str, name: str = "", number: str = "") -> str:
         raise ValueError("This channel number is already in the favorites list")
     if len(existing) >= 100:
         raise ValueError("Maximum 100 favorites per room")
-    return (
+    updated = (
         content.rstrip() + "\n" if content.strip() else ""
     ) + f"{new_item['name']}|{new_item['number']}"
+    parse_favorites(updated)
+    return updated
 
 
 def normalize_client_ip(value: str) -> str:
