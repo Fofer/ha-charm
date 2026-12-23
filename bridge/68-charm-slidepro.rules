@@ -1,0 +1,2 @@
+# Run before 70-power-switch.rules so logind never treats the receiver as a power switch.
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{id/vendor}=="150a", ATTRS{id/product}=="1203", ENV{ID_INPUT_KEY}="0", ENV{ID_INPUT_SWITCH}="0"

@@ -106,16 +106,115 @@ def nodes(remotes):
             continue
 
 
+# TiVo Slide Pro USB receiver (150a:1203). A fixed stand-in address keeps the
+# MQTT identity stable. One receiver per bridge host.
+SLIDE_ADDRESS = "15:0A:12:03:00:01"
+# Buttons are matched on the raw HID usage (MSC_SCAN), not the Linux key code.
+SLIDE_BUTTONS = {
+    # front of the remote (TiVo, Live TV and thumbs arrive on hidraw instead)
+    0x000c0030: "power",  # TV Pwr
+    0x000c0082: "video_next", 0x000c0209: "properties", 0x000c0046: "back",
+    0x000c006d: "zoom", 0x000c0042: "up", 0x000c0043: "down",
+    0x000c0044: "left", 0x000c0045: "right", 0x000c0041: "select",
+    0x000c00e9: "volume_up", 0x000c00ea: "volume_down", 0x000c00e2: "mute",
+    0x000c008d: "guide", 0x000c009c: "channel_up", 0x000c009d: "channel_down",
+    0x000c00b2: "record", 0x000c00b0: "play", 0x000c00b1: "pause",
+    0x000c00b3: "fast_forward", 0x000c00b4: "rewind", 0x000c00f5: "slow",
+    0x000c00b6: "previous", 0x000c00b5: "next",
+    0x000c006c: "yellow", 0x000c006b: "blue", 0x000c0069: "red",
+    0x000c006a: "green", 0x000700d8: "key_111", 0x000c0083: "last",
+    # number row (front digits)
+    **{0x0007001e + i: d for i, d in enumerate("1234567890")},
+    # slide-out keyboard: navigation (typed characters are in SLIDE_TEXT)
+    0x00070052: "up", 0x00070051: "down", 0x00070050: "left",
+    0x0007004f: "right", 0x00070077: "select", 0x00070028: "select",
+    0x0007009c: "key_111",
+}
+SHIFT = (0x000700e1, 0x000700e5)
+BACKSPACE = 0x0007002a
+# Keyboard usage: (plain, shifted). The front number row stays as buttons.
+SLIDE_TEXT = {
+    **{0x00070004 + i: (c, c.upper()) for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")},
+    **{0x00070059 + i: (c, c) for i, c in enumerate("1234567890")},
+    0x0007002c: (" ", " "), 0x0007002d: ("-", "_"), 0x0007002e: ("=", "+"),
+    0x00070033: (";", ":"), 0x00070034: ("'", '"'), 0x00070035: ("`", "~"),
+    0x00070036: (",", "<"), 0x00070037: (".", ">"), 0x00070038: ("/", "?"),
+}
+SHIFTED_DIGITS = dict(zip(range(0x0007001e, 0x00070028), "!@#$%^&*()"))
+
+
+def slide_text(state, typed, value, scan):
+    """Turn a keyboard press into a text message, or None. Never logged."""
+    if value != 1:
+        return None
+    if scan == BACKSPACE:
+        typed["text"] = typed.get("text", "")[:-1]
+        return {"op": "set" if typed["text"] else "clear", "text": typed["text"]}
+    pair = SLIDE_TEXT.get(scan)
+    if state.get("shift"):
+        char = SHIFTED_DIGITS.get(scan) or (pair and pair[1])
+    else:
+        char = pair and pair[0]
+    if not char:
+        return None
+    typed["text"] = (typed.get("text", "") + char)[-200:]
+    return {"op": "append", "text": char}
+
+
+def slide_nodes():
+    """Key inputs belonging to the Slide Pro receiver."""
+    for path in sorted(SYS.glob("event*")):
+        dev = path / "device"
+        try:
+            if ((dev/"id/vendor").read_text().strip().lower() != "150a" or
+                    (dev/"id/product").read_text().strip().lower() != "1203"):
+                continue
+            caps = int((dev/"capabilities/ev").read_text().strip().replace(" ", ""), 16)
+            if caps & 2:  # EV_KEY only
+                yield Path("/dev/input") / path.name, SLIDE_ADDRESS
+        except OSError:
+            continue
+
+
+def key_nodes(remotes):
+    yield from nodes(remotes)
+    yield from slide_nodes()
+
+
+def slide_decode(bridge, state, code, value, scan):
+    """Name a Slide Pro key. Typed text is deliberately not published."""
+    down, shift = state.setdefault("down", {}), state.setdefault("shift", set())
+    if value == 1:
+        down[code] = scan
+    scan = down.pop(code, scan) if value == 0 else down.get(code, scan)
+    if scan in SHIFT:
+        shift.add(scan) if value else shift.discard(scan)
+        return None
+    name = SLIDE_BUTTONS.get(scan)
+    # Shift + number row is punctuation from the keyboard, not a digit.
+    if name is None or (shift and 0x0007001e <= scan <= 0x00070027):
+        return None
+    if value not in (0, 1, 2):
+        return None
+    return {"bridge_id": bridge, "remote_id": SLIDE_ADDRESS.replace(":", "").lower(),
+            "button": name, "action": ("release", "press", "repeat")[value],
+            "code": code, "scan": scan}
+
+
 RAW_SYS = Path("/sys/class/hidraw")
 VENDOR_KEYS = {0x3D: "tivo", 0x3E: "live_tv", 0x42: "thumbs_up", 0x41: "thumbs_down"}
 
 
 def raw_nodes(remotes):
-    """Match the S6V Bluetooth product and registered address after renumbering."""
+    """Match S6V products by registered address, and the Slide Pro receiver."""
     for path in sorted(RAW_SYS.glob("hidraw*")):
         try:
             lines = (path/"device/uevent").read_text().splitlines()
             props = dict(line.split("=", 1) for line in lines if "=" in line)
+            if (SLIDE_ADDRESS in remotes and
+                    props.get("HID_ID", "").upper() == "0003:0000150A:00001203"):
+                yield Path("/dev") / path.name, SLIDE_ADDRESS
+                continue
             address = props.get("HID_UNIQ", "").upper()
             if (address in remotes and
                     props.get("HID_ID", "").upper() in ("0005:00000471:00001204", "0005:00000471:00001206") and
@@ -127,7 +226,8 @@ def raw_nodes(remotes):
 
 def vendor_events(address, bridge, data, held):
     """Report 0x11 has a shared zero release. Other reports belong to evdev."""
-    if len(data) != 2 or data[0] != 0x11:
+    size = 3 if address == SLIDE_ADDRESS else 2
+    if len(data) != size or data[0] != 0x11 or any(data[2:]):
         return
     previous = held.get(address)
     current = data[1] if data[1] in VENDOR_KEYS else None
@@ -185,6 +285,10 @@ class Publisher:
         if self.client and self.client.is_connected():
             topic = self.base+"/remote/"+event["remote_id"]+"/event"
             self.client.publish(topic, json.dumps(event), qos=0, retain=False)
+
+    def send_text(self, message):
+        if self.client and self.client.is_connected():
+            self.client.publish(self.base+"/text", json.dumps(message), qos=0, retain=False)
 
     def close(self):
         if self.client:
@@ -251,24 +355,26 @@ def run(c):
     active, scans, warnings = {}, {}, {}
     raw, held = {}, {}
     holds = VolumeHolds()
+    slide, typed = {}, {}
     print("CHaRM Remote Bridge", VERSION, pub.base, "registered", len(c["remotes"]))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         while True:
-            wanted = dict(nodes(c["remotes"]))
+            wanted = dict(key_nodes(c["remotes"]))
             for fd, (path, address) in list(active.items()):
                 if wanted.get(path) != address:
                     os.close(fd)
                     holds.detach(fd)
                     del active[fd]
                     scans.pop(fd, None)
+                    slide.pop(fd, None)
             for path, address in wanted.items():
                 if (path, address) in active.values():
                     continue
                 fd = None
                 try:
                     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
-                    if not protected(properties(path)) or dict(nodes([address])).get(path) != address:
+                    if not protected(properties(path)) or dict(key_nodes([address])).get(path) != address:
                         raise OSError("guard missing or power-switch present. Reconnect before use")
                     fcntl.ioctl(fd, GRAB, 1)
                     active[fd] = path, address
@@ -322,12 +428,15 @@ def run(c):
                     holds.detach(fd)
                     del source[fd]
                     scans.pop(fd, None)
+                    slide.pop(fd, None)
                     if is_raw:
                         held.pop(address, None)
                     print("Detached", path)
                     continue
                 if is_raw:
                     for event in vendor_events(address, c["bridge_id"], data, held):
+                        if address == SLIDE_ADDRESS:
+                            typed.clear()
                         holds.observe(fd, event, time.monotonic())
                         pub.send(event)
                         if not pub.client and event["action"] == "press":
@@ -341,7 +450,20 @@ def run(c):
                         if code == 3:  # SYN_DROPPED
                             holds.detach(fd)
                     elif kind == 1:
-                        event = decode(address, c["bridge_id"], code, value, scans.pop(fd, None))
+                        scan = scans.pop(fd, None)
+                        if address == SLIDE_ADDRESS:
+                            state = slide.setdefault(fd, {})
+                            event = slide_decode(c["bridge_id"], state, code, value, scan)
+                            message = slide_text(state, typed, value, scan)
+                            if message:
+                                pub.send_text(message)
+                            elif event and value == 1:
+                                # Moving elsewhere ends the current entry.
+                                typed.clear()
+                                if event["button"] == "key_111":
+                                    pub.send_text({"op": "clear", "text": ""})
+                        else:
+                            event = decode(address, c["bridge_id"], code, value, scan)
                         if event:
                             holds.observe(fd, event, time.monotonic())
                             pub.send(event)
